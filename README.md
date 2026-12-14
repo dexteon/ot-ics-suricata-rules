@@ -1,12 +1,12 @@
 # OT/ICS Suricata rules
 
-33 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP and the web
+31 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP and the web
 logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written against a simulated
 plant that attacked itself on a schedule, so the thresholds come from measured traffic
-rather than guesswork. Seven of the 33 carry a revision above 1, each one a false positive
+rather than guesswork. Seven of the 31 carry a revision above 1, each one a false positive
 or a miss found on a live sensor; the comment above those rules says what happened.
 
-Verified with `suricata -T` on 8.0.7: 33 rules loaded, 0 failed.
+Verified with `suricata -T` on 8.0.7: 31 rules loaded, 0 failed.
 
 ## What it detects
 
@@ -21,9 +21,11 @@ registers, a unit id 255 probe, a burst of Modbus exception replies, DNP3 cold a
 restart, DNP3 link status discovery, BACnet WriteProperty, DeviceCommunicationControl and
 ReinitializeDevice. These describe what the attack does, not what the tool is called.
 
-**Tool fingerprints.** nmap NSE and service probe strings, recon toolkit user agents. Easy
-to evade and listed last on purpose. When a scanner changes its strings the behaviour rules
-above still catch the same scan.
+**Tool fingerprints.** nmap NSE and service probe strings. Easy to evade and listed last on
+purpose. When a scanner changes its strings the behaviour rules above still catch the same
+scan. Sids 1001060 and 1001061 used to match an in-house toolkit's two fixed user agents and
+were removed once that toolkit started sending a current Chrome user agent drawn at random
+per run, which is what any competent tool does. Those sid numbers are left free, not reused.
 
 | Sid | Detection | ATT&CK for ICS |
 |---|---|---|
@@ -52,8 +54,6 @@ above still catch the same scan.
 | 1001050 | BACnet WriteProperty | T0836 |
 | 1001051 | BACnet DeviceCommunicationControl | T0814 |
 | 1001052 | BACnet ReinitializeDevice | T0816 |
-| 1001060 | Recon toolkit user agent (nrt-recon) | T0846 |
-| 1001061 | Recon toolkit user agent (NRT/1.0) | T0846 |
 | 1001062 | nmap scripting engine user agent | T0846 |
 | 1001063 | nmap service-probe URL | T0846 |
 | 1001064 | nmap SIP or RTSP OPTIONS probe | T0846 |
@@ -124,12 +124,17 @@ the APDU and those offsets miss it.
 ## Layout
 
 ```
-rules/ot-attacks.rules.in        the 33 rules, as a template
+rules/ot-attacks.rules.in        the 31 rules, as a template
 rules/threshold.config.example   suppressions, with the reasoning for each
 groups.example.yaml              the inventory the template needs
 scripts/render_rules.py          substitute groups, then suricata -T
 suricata/ot-app-layer.yaml       parser and stream settings the rules depend on
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Copyright CyberAutomations LLC. Use them, change them, ship
+them in a product: keep the copyright notice and credit CyberAutomations LLC as the source.
 
 <!-- ca-tracked-link -->
 [cyberautomations.com](https://cyberautomations.com/?utm_source=github&utm_medium=readme&utm_campaign=ot-ics-suricata-rules)

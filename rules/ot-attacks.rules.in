@@ -95,9 +95,10 @@ alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet ReinitializeDevice
 # weakest layer here: the behaviour rules above (new talkers, unused ports, SYN sweeps,
 # function 43) catch the same scan when the tool changes its strings.
 
-# Fixed user agents "NRT/1.0" and "Mozilla/5.0 (nrt-recon)".
-alert http any any -> $HOME_NET any (msg:"OT recon tool: network recon toolkit HTTP user agent"; flow:established,to_server; http.user_agent; content:"nrt-recon"; nocase; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001060; rev:1; metadata:mitre T0846;)
-alert http any any -> $HOME_NET any (msg:"OT recon tool: network recon toolkit HTTP user agent (NRT/1.0)"; flow:established,to_server; http.user_agent; content:"NRT/"; startswith; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001061; rev:1; metadata:mitre T0846;)
+# Sids 1001060 and 1001061 were two user agent matches for an in-house recon toolkit. They
+# are gone: that toolkit now sends a current Chrome user agent, drawn at random per run, so
+# the strings matched nothing and only published a fingerprint. Write your own rule for the
+# tools your own team runs. The sid numbers are left free rather than reused.
 
 # nmap service detection and NSE scripts.
 alert http any any -> $HOME_NET any (msg:"OT recon tool: nmap scripting engine user agent"; flow:established,to_server; http.user_agent; content:"Nmap Scripting Engine"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001062; rev:1; metadata:mitre T0846;)
