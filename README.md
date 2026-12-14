@@ -1,11 +1,12 @@
 # OT/ICS Suricata rules
 
 33 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP and the web
-logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written and tuned against a
-simulated plant that attacked itself on a schedule, so every rule here has fired on real
-traffic and most have a revision history behind them.
+logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written against a simulated
+plant that attacked itself on a schedule, so the thresholds come from measured traffic
+rather than guesswork. Seven of the 33 carry a revision above 1, each one a false positive
+or a miss found on a live sensor; the comment above those rules says what happened.
 
-They load clean on Suricata 8.0.7 and use nothing newer than Suricata 7 keywords.
+Verified with `suricata -T` on 8.0.7: 33 rules loaded, 0 failed.
 
 ## What it detects
 
@@ -62,7 +63,7 @@ above still catch the same scan.
 
 ## Use it
 
-`rules/ot-attacks.rules.in` is a template. Ten of the rules are scoped to the hosts that
+`rules/ot-attacks.rules.in` is a template. Eleven of the rules are scoped to the hosts that
 legitimately speak each protocol, so they need your asset inventory before they mean
 anything.
 
@@ -84,17 +85,23 @@ your own copy of `rules/threshold.config.example`, and reload.
 **Fill in every group.** Most are used negated, so an empty group matches every host and
 the rule alerts on all traffic. The renderer refuses to run on an empty group.
 
-**Enable the Modbus, DNP3 and SNMP parsers.** Without them, the rules that use those
-keywords load without error and never fire. The rule count looks right and nothing
-happens. Three rules (1001065, 1001066, 1001067) test bytes directly and work anyway,
-which makes them a useful canary for exactly this mistake.
+**Enable the Modbus and DNP3 parsers.** Stock `suricata.yaml` ships both as `enabled: no`.
+With them off, the seven rules that use a `modbus:` or `dnp3_func:` keyword do not load at
+all: measured on 8.0.7, `suricata -T` reported 26 loaded, 7 failed and exited 1, naming each
+rule. That failure is loud, so it is easy to fix. The quiet version of the same mistake is
+`detection-ports`: if your Modbus runs on a port other than 502, or DNP3 other than 20000,
+every rule loads fine, the parser never builds a transaction for that traffic, and nothing
+fires. Three rules (1001065, 1001066, 1001067) test bytes directly with no parser, so a
+non-standard port shows up as those three firing while the parser rules stay silent.
 
-**Expect a flood from the controllers first.** A PLC writing to its own remote IO units
-fires the Modbus write rule continuously. Measured on one sensor: about 90 alerts a second,
-roughly 6 GB of logs a day. That traffic is invisible on a router that only sees routed
-traffic, so it appears the first time the sensor moves to a span port, not on day one.
-`rules/threshold.config.example` suppresses the controller zone as a source only, so the
-same write from an HMI, an engineering workstation or an attacker still alerts.
+**Watch what a broad Modbus write rule does on a span port.** Sid 1001030 is scoped to
+hosts outside `MODBUS_WRITERS` and limited to one alert per source per minute, so it cannot
+flood. A rule that alerts on every Modbus write, which several public ICS rule sets include,
+is a different story: on one lab sensor such a rule produced about 90 alerts a second and
+roughly 6 GB of logs a day once the sensor moved from a router to a span port and started
+seeing controllers write to their own remote IO. If you run one of those alongside these,
+suppress it by source for the controller zone. `rules/threshold.config.example` shows the
+form. Do not suppress 1001030 that way: unauthorized writes are the thing it is for.
 
 **Two rules need editing, not just rendering.** Sid 1001022 matches a `bms_session` cookie;
 change it to your application's session cookie or it will never fire. Sid 1001065 alerts on

@@ -88,18 +88,27 @@ def main() -> int:
     for name in ADDRESS_GROUPS:
         if name not in groups:
             raise SystemExit(f"[err] {args.groups} is missing group {name}")
-        text = text.replace("{{" + name + "}}", render_address(name, groups[name]))
+        marker = "{{" + name + "}}"
+        if marker not in text:
+            raise SystemExit(f"[err] {args.template} has no {marker} to substitute")
+        text = text.replace(marker, render_address(name, groups[name]))
     for name in REGEX_GROUPS:
         if name not in groups:
             raise SystemExit(f"[err] {args.groups} is missing group {name}")
-        text = text.replace("{{" + name + "}}", render_regex(name, groups[name]))
+        marker = "{{" + name + "}}"
+        if marker not in text:
+            raise SystemExit(f"[err] {args.template} has no {marker} to substitute")
+        text = text.replace(marker, render_regex(name, groups[name]))
 
-    left = re.findall(r"\{\{[A-Z_]+\}\}", text)
+    # Digits matter here: a bare [A-Z_]+ would not match {{DNP3_MASTERS}} and would pass
+    # an unresolved placeholder straight through to the sensor.
+    left = re.findall(r"\{\{[A-Z0-9_]+\}\}", text)
     if left:
         raise SystemExit(f"[err] placeholders still unresolved: {sorted(set(left))}")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(text, encoding="utf-8", newline="\n")
+    with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
     rule_count = len([ln for ln in text.splitlines() if ln.startswith("alert ")])
     print(f"[done] {rule_count} rules written to {args.out}")
 
@@ -114,8 +123,10 @@ def main() -> int:
 
     # -T needs HOME_NET and the OT parsers, so pass them the same way a sensor would.
     with tempfile.TemporaryDirectory() as tmp:
+        # -v so the run prints "N rules successfully loaded, M rules failed". Without it a
+        # passing test says nothing about how many rules actually made it in.
         cmd = [
-            binary, "-T", "-S", str(args.out), "-l", tmp,
+            binary, "-T", "-v", "-S", str(args.out), "-l", tmp,
             "--set", "app-layer.protocols.modbus.enabled=yes",
             "--set", "app-layer.protocols.modbus.detection-ports.dp=502",
             "--set", "app-layer.protocols.dnp3.enabled=yes",
