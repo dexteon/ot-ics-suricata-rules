@@ -1,0 +1,46 @@
+# App-layer settings these rules need. Merge into suricata.yaml, or pass each one as a
+# --set argument on the command line (that is what scripts/render_rules.py --test does).
+#
+# Without these, Suricata never builds Modbus, DNP3 or SNMP transactions, so every rule
+# that uses a `modbus:`, `dnp3_func:` or `snmp.community` keyword loads without error and
+# then never fires. That failure is silent: the rule count looks right.
+#
+# The raw TCP rules (1001065, 1001066, 1001067) work without any parser, because they test
+# bytes directly. They are the fallback when a parser is off or the port is non-standard.
+
+app-layer:
+  protocols:
+    modbus:
+      enabled: yes
+      detection-ports:
+        dp: 502
+      # 0 means inspect the whole stream. Modbus sessions are long lived, and the default
+      # stream depth stops inspecting a session after a few hundred kilobytes, so a write
+      # issued hours into a session is missed.
+      stream-depth: 0
+    dnp3:
+      enabled: yes
+      detection-ports:
+        dp: 20000
+    snmp:
+      enabled: yes
+    enip:
+      enabled: yes
+      detection-ports:
+        dp: 44818
+
+stream:
+  # A span port that is brought up after sessions are already running shows Suricata only
+  # the middle of them. Without midstream those sessions are never tracked, and flow
+  # keywords on them never match.
+  midstream: true
+  # Many OT NICs offload checksums, so captured packets carry wrong checksums and get
+  # dropped before rule matching. Turn validation off when capturing on a host that is
+  # itself a talker. On a passive tap or span port you can leave it on.
+  checksum-validation: no
+
+vars:
+  address-groups:
+    # Set this to your OT address space. Every rule here is scoped to it, so a wrong
+    # HOME_NET is the fastest way to get silence or a flood.
+    HOME_NET: "[10.10.20.0/24,10.10.30.0/24,10.10.40.0/24,10.10.50.0/24]"

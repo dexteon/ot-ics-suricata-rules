@@ -1,0 +1,6 @@
+# Your filled-in inventory and the rendered rules are site specific. Keep them local.
+groups.yaml
+rules/ot-attacks.rules
+threshold.config
+__pycache__/
+*.py[cod]

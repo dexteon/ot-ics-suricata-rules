@@ -1,0 +1,116 @@
+# OT/ICS attack detections, sids 1001000 to 1001999.
+#
+# This is a template, not a loadable rule file. scripts/render_rules.py replaces each
+# double-braced name below with the addresses or values for your site, from groups.yaml:
+#
+#   {{MODBUS_CLIENTS}}            every host that legitimately opens Modbus/TCP
+#   {{MODBUS_WRITERS}}            the subset allowed to write (function 5, 6, 15, 16, 22, 23)
+#   {{DNP3_MASTERS}}              every legitimate DNP3 master
+#   {{SNMP_MANAGERS}}             every legitimate SNMP manager
+#   {{SNMP_COMMUNITIES_RE}}       the communities your agents answer, as a regex alternation
+#   {{BACNET_CLIENTS}}            every legitimate BACnet client
+#   {{WEB_LOGIN_CLIENTS}}         hosts that normally sign in to HMI and BMS web pages
+#   {{WEB_LOGIN_SERVERS}}         the HMI and BMS web servers themselves
+#   {{RESET_SOURCES_EXCLUDED}}    hosts that legitimately send bursts of TCP resets (see sid 1001001)
+#   {{HIGH_SESSION_SOURCES}}      hosts that legitimately open many short sessions (see sid 1001007)
+#
+# No rule names an attacker. Each one describes a behaviour or a break from the baseline,
+# so it keeps working when the tool changes.
+#
+# The Modbus, DNP3 and SNMP app-layer parsers must be enabled or the rules that use those
+# keywords never fire. See suricata/ot-app-layer.yaml.
+
+# ---------------------------------------------------------------- reconnaissance
+
+# A port scan against live hosts draws a burst of TCP resets from closed ports. Hosts that
+# reset sessions all day as normal behaviour have to be excluded as the resetting host: a PLC
+# resetting its poller's Modbus sessions fired this 9 times in 30 minutes, and 111 times in 14
+# minutes once flow:not_established was added.
+alert tcp [$HOME_NET,!{{RESET_SOURCES_EXCLUDED}}] any -> $HOME_NET any (msg:"OT recon: burst of TCP resets to one host (port scan)"; flow:not_established; flags:R+; threshold:type threshold, track by_dst, count 30, seconds 30; classtype:attempted-recon; sid:1001001; rev:3; metadata:mitre T0846;)
+
+# Ports nothing on this network serves: S7comm, BACnet over TCP, Niagara Fox, ZooKeeper,
+# IEC 104, OPC UA, FINS, EtherNet/IP. Drop any port you do serve, or the rule alerts on
+# your own traffic.
+alert tcp any any -> $HOME_NET [102,503,504,1911,2181,2404,4840,4911,9600,44818] (msg:"OT recon: connection attempt to an OT port nothing here serves"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001002; rev:2; metadata:mitre T0846;)
+
+# A scanner opens many connections to many ports. Pollers keep sessions open, so 40 new TCP
+# sessions from one source in a minute is a sweep, slow scans included (2 s between hosts).
+# An HMI that opens a new session to its PLC about every second fired this 168 times in 30
+# minutes, so those hosts are excluded as sources.
+alert tcp !{{HIGH_SESSION_SOURCES}} any -> $HOME_NET any (msg:"OT recon: 40 new TCP connection attempts from one host in a minute (sweep)"; flow:to_server; flags:S,12; threshold:type threshold, track by_src, count 40, seconds 60; classtype:attempted-recon; sid:1001007; rev:2; metadata:mitre T0846;)
+
+# UDP probes to the alternate BACnet port. Nothing normally listens there.
+alert udp any any -> $HOME_NET 47818 (msg:"OT recon: UDP probe to the alternate BACnet port 47818"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001008; rev:1; metadata:mitre T0846;)
+
+# Baseline breaks: a host that is not a known client opens the protocol.
+alert tcp !{{MODBUS_CLIENTS}} any -> $HOME_NET 502 (msg:"OT baseline: Modbus/TCP connection from a host that is not a known Modbus client"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001003; rev:1; metadata:mitre T0846;)
+alert tcp !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT baseline: DNP3 connection from a host that is not a known master"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001004; rev:1; metadata:mitre T0846;)
+alert udp !{{SNMP_MANAGERS}} any -> $HOME_NET 161 (msg:"OT baseline: SNMP request from a host that is not a known manager"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001005; rev:1; metadata:mitre T0846;)
+alert udp !{{BACNET_CLIENTS}} any -> $HOME_NET 47808 (msg:"OT baseline: BACnet Who-Is from a host that is not a known BACnet client"; content:"|81|"; depth:1; content:"|10 08|"; offset:6; depth:2; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001006; rev:1; metadata:mitre T0846;)
+
+# Modbus device identification (function 43, MEI 14): fingerprinting. Normal pollers do not use it.
+alert modbus any any -> $HOME_NET 502 (msg:"OT recon: Modbus read device identification (FC 43)"; modbus: function 43; threshold:type limit, track by_src, count 1, seconds 60; classtype:attempted-recon; sid:1001010; rev:1; metadata:mitre T0888;)
+
+# Many Modbus exception replies to one client: function code or address enumeration.
+alert tcp $HOME_NET 502 -> any any (msg:"OT recon: many Modbus exception replies to one client (function sweep)"; flow:established,to_client; dsize:9; byte_test:1,&,0x80,7; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001011; rev:1; metadata:mitre T0846;)
+
+# ---------------------------------------------------------------- credential attacks
+
+# Suricata 7 refuses a rule that mixes request and response keywords, so these match response
+# fields only. They assume a web app that answers 401 on a failed login, 429 on a locked out
+# source, and sets a session cookie on success. Rename the cookie in sid 1001022 to match
+# yours. Suricata moves Set-Cookie out of http.header into http.cookie, so the cookie is
+# matched there: rev 2 of that rule matched http.header and never fired.
+alert http $HOME_NET any -> any any (msg:"OT creds: repeated failed web logins from one host (password guessing)"; flow:established,to_client; http.stat_code; content:"401"; threshold:type threshold, track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1001020; rev:2; metadata:mitre T1110;)
+alert http $HOME_NET any -> any any (msg:"OT creds: web login lockout triggered"; flow:established,to_client; http.stat_code; content:"429"; threshold:type limit, track by_dst, count 1, seconds 300; classtype:attempted-user; sid:1001021; rev:2; metadata:mitre T1110;)
+alert http $HOME_NET any -> !{{WEB_LOGIN_CLIENTS}} any (msg:"OT creds: successful web login from a host that never logs in here"; flow:established,to_client; http.stat_code; content:"302"; http.cookie; content:"bms_session="; classtype:successful-user; priority:1; sid:1001022; rev:3; metadata:mitre T0812;)
+alert http any any -> $HOME_NET any (msg:"OT creds: login page hit by a scripting tool user agent"; flow:established,to_server; http.uri; content:"/login"; startswith; http.user_agent; pcre:"/python-requests|hydra|curl\/|nmap|go-http-client|wget/i"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-user; sid:1001023; rev:1; metadata:mitre T1110;)
+
+# HTTPS logins are encrypted, so content rules see nothing. A burst threshold of 30 sessions a
+# minute missed a brute force that found a weak password in 9 tries. This counts new sessions
+# to login servers from a host that is not a known login client instead.
+alert tcp !{{WEB_LOGIN_CLIENTS}} any -> {{WEB_LOGIN_SERVERS}} [80,443] (msg:"OT creds: repeated sessions to login servers from a host that is not a known login client"; flow:to_server; flags:S,12; threshold:type threshold, track by_src, count 5, seconds 60; classtype:attempted-user; sid:1001024; rev:2; metadata:mitre T1110;)
+
+alert snmp any any -> $HOME_NET 161 (msg:"OT creds: SNMP community guessing (a community no agent here answers)"; snmp.community; pcre:"/^(?!(?:{{SNMP_COMMUNITIES_RE}})$)/"; threshold:type threshold, track by_src, count 5, seconds 60; classtype:attempted-user; sid:1001025; rev:1; metadata:mitre T1110;)
+
+# ---------------------------------------------------------------- unauthorised commands
+
+alert modbus !{{MODBUS_WRITERS}} any -> $HOME_NET 502 (msg:"OT command: Modbus write from a host that is not a known writer"; modbus: access write; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001030; rev:1; metadata:mitre T0855;)
+alert modbus any any -> $HOME_NET 502 (msg:"OT command: Modbus diagnostics (FC 8)"; modbus: function 8; threshold:type limit, track by_src, count 1, seconds 60; classtype:attempted-dos; priority:1; sid:1001031; rev:1; metadata:mitre T0814;)
+
+alert dnp3 any any -> $HOME_NET 20000 (msg:"OT command: DNP3 cold restart"; dnp3_func:13; classtype:attempted-dos; priority:1; sid:1001040; rev:1; metadata:mitre T0816;)
+alert dnp3 any any -> $HOME_NET 20000 (msg:"OT command: DNP3 warm restart"; dnp3_func:14; classtype:attempted-dos; priority:1; sid:1001041; rev:1; metadata:mitre T0816;)
+alert dnp3 !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT command: DNP3 direct operate from a host that is not a known master"; dnp3_func:5; classtype:policy-violation; priority:1; sid:1001042; rev:1; metadata:mitre T0855;)
+alert dnp3 any any -> $HOME_NET 20000 (msg:"OT command: DNP3 disable unsolicited responses"; dnp3_func:21; classtype:attempted-dos; sid:1001043; rev:1; metadata:mitre T0815;)
+
+# BACnet/IP has no Suricata parser. These match BVLC (0x81), NPDU version 1 with no routing
+# fields, a confirmed request APDU (type 0) and the service choice byte. Routed BACnet with
+# DNET or SNET set moves the APDU, so these offsets miss it.
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet WriteProperty"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,<,16,6; byte_test:1,=,15,9; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001050; rev:1; metadata:mitre T0836;)
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet DeviceCommunicationControl"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,<,16,6; byte_test:1,=,17,9; classtype:attempted-dos; priority:1; sid:1001051; rev:1; metadata:mitre T0814;)
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet ReinitializeDevice"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,<,16,6; byte_test:1,=,20,9; classtype:attempted-dos; priority:1; sid:1001052; rev:1; metadata:mitre T0816;)
+
+# ---------------------------------------------------------------- recon tool fingerprints
+# Written from a real scanner's own traffic. Tool signatures are easy to evade and are the
+# weakest layer here: the behaviour rules above (new talkers, unused ports, SYN sweeps,
+# function 43) catch the same scan when the tool changes its strings.
+
+# Fixed user agents "NRT/1.0" and "Mozilla/5.0 (nrt-recon)".
+alert http any any -> $HOME_NET any (msg:"OT recon tool: network recon toolkit HTTP user agent"; flow:established,to_server; http.user_agent; content:"nrt-recon"; nocase; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001060; rev:1; metadata:mitre T0846;)
+alert http any any -> $HOME_NET any (msg:"OT recon tool: network recon toolkit HTTP user agent (NRT/1.0)"; flow:established,to_server; http.user_agent; content:"NRT/"; startswith; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001061; rev:1; metadata:mitre T0846;)
+
+# nmap service detection and NSE scripts.
+alert http any any -> $HOME_NET any (msg:"OT recon tool: nmap scripting engine user agent"; flow:established,to_server; http.user_agent; content:"Nmap Scripting Engine"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001062; rev:1; metadata:mitre T0846;)
+alert http any any -> $HOME_NET any (msg:"OT recon tool: nmap service-probe URL"; flow:established,to_server; http.uri.raw; content:"/nice%20ports%2C/Tri%6Eity.txt%2ebak"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001063; rev:1; metadata:mitre T0846;)
+alert tcp any any -> $HOME_NET any (msg:"OT recon tool: nmap SIP or RTSP OPTIONS probe"; flow:established,to_server; content:"OPTIONS "; depth:8; pcre:"/^OPTIONS (sip:nm SIP\/2\.0|\/ RTSP\/1\.0)/"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001064; rev:1; metadata:mitre T0846;)
+
+# A scanner reads 100 input registers at address 0 from every Modbus device. Normal pollers
+# read what the application needs, which is usually far fewer. Raise the count if yours read more.
+alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus read of 100 or more registers (inventory dump)"; flow:established,to_server; dsize:12; byte_test:1,=,4,7; byte_test:2,>=,100,10; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001065; rev:1; metadata:mitre T0802;)
+
+# Function 43 / MEI 14 to unit id 255 is how a scanner finds a device whose unit id it does not know.
+alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus device-identification request to unit id 255"; flow:established,to_server; dsize:11; byte_test:1,=,255,6; byte_test:1,=,43,7; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001066; rev:1; metadata:mitre T0888;)
+
+# DNP3 link status request (link function 9, control byte 0xC9). Masters normally poll with
+# 0xC4, unconfirmed user data.
+alert tcp any any -> $HOME_NET 20000 (msg:"OT recon: DNP3 data-link status request (outstation discovery)"; flow:established,to_server; content:"|05 64|"; depth:2; content:"|c9|"; offset:3; depth:1; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001067; rev:1; metadata:mitre T0846;)

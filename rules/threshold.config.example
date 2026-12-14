@@ -1,0 +1,22 @@
+# Suppressions and thresholds, loaded with `threshold-file=` in suricata.yaml.
+#
+# Suppress by source where a device's normal behaviour is what fires the rule, and never
+# globally: the point of these rules is that the same packet from somewhere else is an
+# incident. Each entry below is an example. Prove the behaviour is normal for that host
+# before you add it.
+
+# A PLC writing to its own remote IO units fires every Modbus write rule continuously.
+# Measured on one lab sensor: about 90 alerts a second, roughly 6 GB of eve.json a day.
+# On a router that only sees routed traffic this never shows up, so it appears the first
+# time the sensor is moved to a span port. Suppress the controller zone as a SOURCE only;
+# writes from an HMI, an engineering workstation or an attacker still alert.
+suppress gen_id 1, sig_id 1001030, track by_src, ip 10.10.20.0/24
+
+# An HMI that polls one PLC every second trips the sweep rule. Prefer adding it to
+# HIGH_SESSION_SOURCES in groups.yaml, which keeps the rule itself honest; use this only
+# when you cannot re-render the rules.
+# suppress gen_id 1, sig_id 1001007, track by_src, ip 10.10.20.11
+
+# Keep a noisy recon rule from drowning the log while you tune it. This limits the alert
+# rate, it does not stop the detection.
+# threshold gen_id 1, sig_id 1001002, type limit, track by_src, count 1, seconds 3600

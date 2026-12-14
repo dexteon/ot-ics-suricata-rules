@@ -1,0 +1,63 @@
+# Who legitimately speaks each protocol on your network.
+#
+# Every value is a list. Addresses, CIDRs and Suricata variables ($HOME_NET, $HMI_NET)
+# are all accepted. Copy this file to groups.yaml, fill it in from your asset inventory,
+# and render with:
+#
+#   python scripts/render_rules.py --groups groups.yaml --out rules/ot-attacks.rules --test
+#
+# A group must never be empty. Most are used negated, so an empty group matches every
+# host and the rule alerts on all traffic. The renderer refuses to run on an empty group.
+#
+# Get these from the inventory, not from a packet capture: a capture tells you who IS
+# talking, which is exactly the thing the baseline rules are meant to question.
+
+# Hosts that legitimately open Modbus/TCP, usually HMIs, SCADA pollers and engineering
+# workstations.
+MODBUS_CLIENTS:
+  - 10.10.20.11
+  - 10.10.20.12
+
+# The subset of those allowed to WRITE (functions 5, 6, 15, 16, 22, 23). Keep this
+# tighter than MODBUS_CLIENTS: a read-only historian has no reason to write a coil.
+MODBUS_WRITERS:
+  - 10.10.20.11
+
+DNP3_MASTERS:
+  - 10.10.30.5
+
+SNMP_MANAGERS:
+  - 10.10.40.20
+
+# The communities your agents actually answer. sid 1001025 alerts on anything else, so
+# list every one in use or you will alert on your own polling. Values are escaped, so
+# write them literally.
+SNMP_COMMUNITIES_RE:
+  - public
+  - site-ro
+
+BACNET_CLIENTS:
+  - 10.10.50.30
+  - 10.10.50.31
+
+# Hosts that normally sign in to HMI and BMS web pages.
+WEB_LOGIN_CLIENTS:
+  - 10.10.20.11
+  - 10.10.60.0/24
+
+# The HMI and BMS web servers themselves.
+WEB_LOGIN_SERVERS:
+  - 10.10.20.50
+  - 10.10.50.60
+
+# Hosts that legitimately send bursts of TCP resets, which look like a port scan to
+# sid 1001001. A PLC that resets its poller's sessions belongs here. Add one only after
+# you have proven the resets are normal for it.
+RESET_SOURCES_EXCLUDED:
+  - 10.10.20.2
+
+# Hosts that legitimately open many short TCP sessions, which look like a sweep to
+# sid 1001007. An HMI that reconnects to its PLC every second belongs here.
+HIGH_SESSION_SOURCES:
+  - 10.10.20.11
+  - 10.10.20.2
