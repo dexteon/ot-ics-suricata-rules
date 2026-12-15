@@ -1,16 +1,16 @@
 # OT/ICS Suricata rules
 
-31 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP and the web
-logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written against a simulated
-plant that attacked itself on a schedule, so the thresholds come from measured traffic
-rather than guesswork. Seven of the 31 carry a revision above 1, each one a false positive
-or a miss found on a live sensor; the comment above those rules says what happened.
+35 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP, Kerberos, FTP
+and the web logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written against a
+simulated plant that attacked itself on a schedule, so the thresholds come from measured
+traffic rather than guesswork. Seven of the 35 carry a revision above 1, each one a false
+positive or a miss found on a live sensor; the comment above those rules says what happened.
 
-Verified with `suricata -T` on 8.0.7: 31 rules loaded, 0 failed.
+Verified with `suricata -T` on 8.0.7: 35 rules loaded, 0 failed.
 
 ## What it detects
 
-Three layers, weakest last.
+Four layers, weakest last.
 
 **Baseline breaks.** A host that is not a known Modbus client opens port 502. A host that is
 not a known DNP3 master sends a direct operate. These catch a tool nobody has seen before,
@@ -20,6 +20,15 @@ and they are the reason the repo asks for an inventory rather than shipping fini
 registers, a unit id 255 probe, a burst of Modbus exception replies, DNP3 cold and warm
 restart, DNP3 link status discovery, BACnet WriteProperty, DeviceCommunicationControl and
 ReinitializeDevice. These describe what the attack does, not what the tool is called.
+
+**Failed logons.** Repeated HTTP 401 and 403 responses, a web lockout, SNMP community
+guessing, Kerberos pre-authentication failures and unknown principals, and FTP login
+failures. The Kerberos pair is the strongest of these on a plant with Windows HMIs and
+engineering stations, and it needs no configuration: that parser is on by default, unlike
+Modbus and DNP3. SSH, RDP and OPC UA failures are deliberately absent, because their
+credential exchange happens after encryption begins and there is nothing on the wire to
+match; counting sessions, which sid 1001024 does for HTTPS, is all anyone can do there.
+Telnet, S7comm and OPC UA have no Suricata 8 parser at all.
 
 **Tool fingerprints.** nmap NSE and service probe strings. Easy to evade and listed last on
 purpose. When a scanner changes its strings the behaviour rules above still catch the same
@@ -60,6 +69,10 @@ per run, which is what any competent tool does. Those sid numbers are left free,
 | 1001065 | Modbus read of 100 or more registers | T0802 |
 | 1001066 | Modbus device identification to unit id 255 | T0888 |
 | 1001067 | DNP3 data-link status request | T0846 |
+| 1001068 | Kerberos pre-auth failures against one host | T1110 |
+| 1001069 | Kerberos unknown principal, repeated | T1087 |
+| 1001070 | Repeated FTP login failures against one host | T1110 |
+| 1001071 | Repeated 403 responses to one host | T1110 |
 
 ## Use it
 
@@ -124,7 +137,7 @@ the APDU and those offsets miss it.
 ## Layout
 
 ```
-rules/ot-attacks.rules.in        the 31 rules, as a template
+rules/ot-attacks.rules.in        the 35 rules, as a template
 rules/threshold.config.example   suppressions, with the reasoning for each
 groups.example.yaml              the inventory the template needs
 scripts/render_rules.py          substitute groups, then suricata -T

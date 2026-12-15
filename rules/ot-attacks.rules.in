@@ -73,6 +73,47 @@ alert tcp !{{WEB_LOGIN_CLIENTS}} any -> {{WEB_LOGIN_SERVERS}} [80,443] (msg:"OT 
 
 alert snmp any any -> $HOME_NET 161 (msg:"OT creds: SNMP community guessing (a community no agent here answers)"; snmp.community; pcre:"/^(?!(?:{{SNMP_COMMUNITIES_RE}})$)/"; threshold:type threshold, track by_src, count 5, seconds 60; classtype:attempted-user; sid:1001025; rev:1; metadata:mitre T1110;)
 
+# Some HMI and BMS front ends answer a failed login with 403 rather than the 401 that sid
+# 1001020 matches, and a few answer 200 with an error in the body. On those platforms 1001020
+# never fires at all, so this is its companion rather than a duplicate. It cannot be scoped to
+# the login URI: Suricata refuses a rule that mixes request and response keywords, which is
+# why 403 on any path counts here. A crawler hitting forbidden paths will trip it, so suppress
+# by source for your scanners rather than raising the count.
+alert http $HOME_NET any -> any any (msg:"OT creds: repeated 403 responses to one host (password guessing)"; flow:established,to_client; http.stat_code; content:"403"; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-user; sid:1001071; rev:1; metadata:mitre T1110;)
+
+# Failed logons outside the web front ends.
+#
+# These four track by_dst, not by_src, for the same reason sid 1001020 does: the alert fires on
+# the packet carrying the failure, which travels from the server to the host doing the
+# guessing, so the guessing host is the destination. Tracking by_src here would count the KDC
+# or the FTP server instead and the threshold would never mean anything.
+#
+# Kerberos is the best failed logon signal on a plant with Windows HMIs and engineering
+# stations, and it needs no configuration: the krb5 parser is on by default, unlike modbus and
+# dnp3. Error code 24 is KDC_ERR_PREAUTH_FAILED, a wrong password. Code 6 is
+# C_PRINCIPAL_UNKNOWN, a username that does not exist, which is enumeration rather than
+# guessing and usually runs ahead of a spray. Codes are RFC4120 section 7.5.9.
+#
+# Expect one standing false positive on each: a service account with a stale password after a
+# rotation produces a steady drip of code 24 from one host forever, and a locked workstation
+# retrying a cached credential does the same. Find it once, then suppress that host.
+alert krb5 any any -> any any (msg:"OT creds: Kerberos pre-auth failures against one host (password spraying)"; krb5_err_code:24; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-user; sid:1001068; rev:1; metadata:mitre T1110;)
+alert krb5 any any -> any any (msg:"OT creds: Kerberos unknown principal, repeated (user enumeration)"; krb5_err_code:6; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001069; rev:1; metadata:mitre T1087;)
+
+# FTP is still common in OT for recipe and firmware transfer and it fails in cleartext. The
+# reply string differs by server, so check what yours send before trusting this content match:
+# vsftpd answers "Login incorrect", others word it differently. Per the ftp.reply
+# documentation the completion code is not part of the buffer, so 530 is not matched here.
+# A transfer script holding a wrong password retries on a timer and will trip this every cycle.
+alert ftp any any -> any any (msg:"OT creds: repeated FTP login failures against one host"; ftp.reply; content:"Login incorrect"; nocase; threshold:type threshold, track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1001070; rev:1; metadata:mitre T1110;)
+
+# SSH, RDP and OPC UA failures are deliberately absent. Their credential exchange happens after
+# encryption begins, so there is nothing on the wire to match: session counting, the way sid
+# 1001024 does it for HTTPS, is the only option and it is a weak signal. Telnet, S7comm and
+# OPC UA have no Suricata 8 parser at all. VNC does, as protocol "rfb", but the security result
+# sits at an offset that depends on the RFB version negotiated, so write that one against a
+# capture rather than from the documentation.
+
 # ---------------------------------------------------------------- unauthorised commands
 
 alert modbus !{{MODBUS_WRITERS}} any -> $HOME_NET 502 (msg:"OT command: Modbus write from a host that is not a known writer"; modbus: access write; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001030; rev:1; metadata:mitre T0855;)
