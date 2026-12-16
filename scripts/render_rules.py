@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Render rules/ot-attacks.rules.in into a loadable Suricata rule file.
+"""Render a rule template into a loadable Suricata rule file.
 
-Reads a groups file (YAML) that names the hosts which legitimately speak each protocol,
-substitutes every {{PLACEHOLDER}}, and writes the result. With --test it then runs
+Reads a groups file (YAML) that names hosts and ports for your site, substitutes every
+{{PLACEHOLDER}} the template uses, and writes the result. With --test it then runs
 `suricata -T` so a broken rule is caught before it reaches a sensor.
+
+The template decides which groups are needed: every {{NAME}} in it must be in the groups
+file, and groups the template does not use are ignored. One groups.yaml can therefore serve
+both templates. The kind of a group comes from its name: a name ending in _RE is a list of
+strings rendered as a regex alternation, a name ending in _PORTS is a list of ports, and
+anything else is a list of addresses.
 
 Usage:
     python scripts/render_rules.py --groups groups.yaml --out rules/ot-attacks.rules
     python scripts/render_rules.py --groups groups.yaml --out /tmp/ot.rules --test
     python scripts/render_rules.py --groups groups.yaml --out /tmp/ot.rules \
         --test --suricata "C:/Program Files/Suricata/suricata.exe"
+    python scripts/render_rules.py --groups groups.yaml \
+        --template rules/ot-device-anchored.rules.in --out rules/ot-device-anchored.rules
 """
 
 from __future__ import annotations
@@ -30,20 +38,39 @@ NOWIN = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "rules" / "ot-attacks.rules.in"
 
-# Groups whose value is a list of addresses, rendered as a Suricata address group.
-ADDRESS_GROUPS = (
-    "MODBUS_CLIENTS",
-    "MODBUS_WRITERS",
-    "DNP3_MASTERS",
-    "SNMP_MANAGERS",
-    "BACNET_CLIENTS",
-    "WEB_LOGIN_CLIENTS",
-    "WEB_LOGIN_SERVERS",
-    "RESET_SOURCES_EXCLUDED",
-    "HIGH_SESSION_SOURCES",
-)
-# Groups whose value is a list of strings, rendered as a regex alternation.
-REGEX_GROUPS = ("SNMP_COMMUNITIES_RE",)
+# Digits matter here: a bare [A-Z_]+ would not match {{DNP3_MASTERS}} and would pass an
+# unresolved placeholder straight through to the sensor.
+PLACEHOLDER = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
+
+
+def render_ports(name: str, value) -> str:
+    if isinstance(value, (int, str)):
+        value = [value]
+    if not value:
+        raise SystemExit(
+            f"[err] group {name} is empty. A negated empty port group matches every port, "
+            "which would alert on all traffic. Give it at least one port."
+        )
+    items = []
+    for item in value:
+        text = str(item).strip()
+        # A single port or a low:high range.
+        if not re.fullmatch(r"\d{1,5}(:\d{1,5})?", text):
+            raise SystemExit(f"[err] group {name}: {item!r} is not a port or a port range")
+        if any(not 0 < int(part) < 65536 for part in text.split(":")):
+            raise SystemExit(f"[err] group {name}: {item!r} is outside 1 to 65535")
+        items.append(text)
+    if len(items) == 1:
+        return items[0]
+    return "[" + ",".join(items) + "]"
+
+
+def render_group(name: str, value) -> str:
+    if name.endswith("_RE"):
+        return render_regex(name, value)
+    if name.endswith("_PORTS"):
+        return render_ports(name, value)
+    return render_address(name, value)
 
 
 def render_address(name: str, value) -> str:
@@ -85,24 +112,16 @@ def main() -> int:
 
     text = args.template.read_text(encoding="utf-8")
 
-    for name in ADDRESS_GROUPS:
-        if name not in groups:
-            raise SystemExit(f"[err] {args.groups} is missing group {name}")
-        marker = "{{" + name + "}}"
-        if marker not in text:
-            raise SystemExit(f"[err] {args.template} has no {marker} to substitute")
-        text = text.replace(marker, render_address(name, groups[name]))
-    for name in REGEX_GROUPS:
-        if name not in groups:
-            raise SystemExit(f"[err] {args.groups} is missing group {name}")
-        marker = "{{" + name + "}}"
-        if marker not in text:
-            raise SystemExit(f"[err] {args.template} has no {marker} to substitute")
-        text = text.replace(marker, render_regex(name, groups[name]))
+    needed = sorted(set(PLACEHOLDER.findall(text)))
+    if not needed:
+        raise SystemExit(f"[err] {args.template} has no placeholders; is it a template?")
+    missing = [name for name in needed if name not in groups]
+    if missing:
+        raise SystemExit(f"[err] {args.groups} is missing group(s): {', '.join(missing)}")
+    for name in needed:
+        text = text.replace("{{" + name + "}}", render_group(name, groups[name]))
 
-    # Digits matter here: a bare [A-Z_]+ would not match {{DNP3_MASTERS}} and would pass
-    # an unresolved placeholder straight through to the sensor.
-    left = re.findall(r"\{\{[A-Z0-9_]+\}\}", text)
+    left = PLACEHOLDER.findall(text)
     if left:
         raise SystemExit(f"[err] placeholders still unresolved: {sorted(set(left))}")
 

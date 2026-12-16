@@ -61,3 +61,69 @@ RESET_SOURCES_EXCLUDED:
 HIGH_SESSION_SOURCES:
   - 10.10.20.11
   - 10.10.20.2
+
+# ---------------------------------------------------------------------------------------
+# Groups for rules/ot-device-anchored.rules.in. These name devices, not clients, so an
+# inventory can fill every one of them: filter it by open port or by equipment type.
+#
+#   python scripts/render_rules.py --groups groups.yaml \
+#       --template rules/ot-device-anchored.rules.in \
+#       --out rules/ot-device-anchored.rules --test
+#
+# Every address in this file is an example. Replace all of them.
+
+# Devices with TCP 23 open.
+TELNET_EXPOSED:
+  - 10.10.40.31
+  - 10.10.40.32
+
+# Devices with TCP 21 open.
+FTP_EXPOSED:
+  - 10.10.40.31
+  - 10.10.40.40
+
+# OT hosts with TCP 3389 open: BMS front ends, historians, engineering workstations.
+RDP_EXPOSED:
+  - 10.10.20.50
+
+# Modbus devices that are polled and never written: power meters, flow meters, power
+# monitors. Leave out anything that takes setpoints or commands.
+MODBUS_READONLY_DEVICES:
+  - 10.10.40.40
+  - 10.10.40.41
+
+DCPLANT_DEVICES:
+  - 10.10.40.31
+  - 10.10.40.32
+
+BAS_CONTROLLERS:
+  - 10.10.50.0/25
+
+UPS_PDU_DEVICES:
+  - 10.10.40.60
+  - 10.10.40.61
+
+# Niagara stations and JACEs, including the OEM versions sold under other names.
+NIAGARA_STATIONS:
+  - 10.10.50.60
+
+# Every OT address the inventory knows about. Used negated by the three "missing from the
+# inventory" rules, so it must not be empty. Subnets are fine where a whole range is
+# inventoried.
+OT_INVENTORY:
+  - 10.10.20.0/24
+  - 10.10.40.0/24
+  - 10.10.50.0/24
+
+# Every UDP port BACnet/IP runs on at your site. 47808 is the standard port; a site with
+# several BACnet networks on one segment usually counts up from there.
+BACNET_UDP_PORTS:
+  - 47808
+  - 47821
+  - 47822
+
+# TCP ports each device class is expected to answer on. Start from
+# lookups/suricata/ot-port-groups.yaml, then remove any port your policy does not allow.
+DCPLANT_TCP_PORTS: [21, 22, 23, 80, 443, 502, 503, 2020]
+BAS_CONTROLLER_TCP_PORTS: [21, 22, 23, 80, 443, 502]
+UPS_PDU_TCP_PORTS: [21, 22, 23, 80, 443, 502]

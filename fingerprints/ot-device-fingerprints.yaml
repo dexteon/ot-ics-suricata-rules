@@ -1,0 +1,576 @@
+# OT device fingerprint catalog.
+#
+# One source for three sets of lookups. scripts/build_fingerprint_lookups.py reads this file
+# and writes lookups/splunk, lookups/suricata and lookups/zeek. Edit here, never there.
+#
+# Nothing in this file is tied to an address. A fingerprint says "a device that answers like
+# this is probably one of these", which is true on any network. Which address that device
+# sits at is your inventory's business and belongs in groups.yaml.
+#
+# Where each value comes from, so you know how far to trust it:
+#
+#   observed    ports seen open on devices of that vendor or class across a large facility
+#               estate (building automation, DC power, cooling). Observed means open, not
+#               approved: Telnet appears here because it is switched on, not because it
+#               should be.
+#   default     the vendor's documented default port.
+#   banner      a string that vendor's web interface sends, collected by an inventory
+#               scanner. http_server values appear in the Server response header. http_text
+#               values appear in the page title or body, so a sensor that only reads headers
+#               cannot use them.
+#   ashrae      BACnet vendor identifier, checked against the ASHRAE assigned vendor id list
+#               on 2026-12-15.
+#   iana        SNMP private enterprise number, checked against the IANA registry on
+#               2026-12-15. This is the organisation's number. A device's sysObjectID starts
+#               1.3.6.1.4.1.<number>, but a rebadged product can answer under the original
+#               manufacturer's number, so treat a match as a strong hint.
+#
+# A value that could not be confirmed against its registry is left out, not guessed.
+
+version: 1
+
+families:
+
+  # ------------------------------------------------------------ building automation
+
+  - id: tridium_niagara
+    vendor: Tridium
+    family: Niagara 4 station or JACE
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 1911, 3011, 4911, 5011]
+    udp_ports: [47808]
+    protocols: [fox, foxs, http, https, bacnet-ip]
+    http_server: ["Niagara Web Server"]
+    http_text: ["Tridium", "Niagara"]
+    bacnet_vendor_id: 36
+    snmp_enterprise: 4131
+    confidence: 0.95
+    notes: 1911 is cleartext Fox, 4911 is Fox over TLS, 3011 and 5011 are the platform daemon.
+
+  - id: honeywell_jace
+    vendor: Honeywell
+    family: JACE (Niagara OEM)
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 1911, 4911]
+    udp_ports: [47808]
+    protocols: [fox, foxs, http, https, bacnet-ip]
+    http_text: ["hwNON"]
+    bacnet_vendor_id: 17
+    snmp_enterprise: 20998
+    confidence: 0.8
+
+  - id: jci_metasys
+    vendor: Johnson Controls
+    family: Metasys
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 9910]
+    udp_ports: [47808]
+    protocols: [http, https, bacnet-ip]
+    http_text: ["Metasys"]
+    bacnet_vendor_id: 5
+    snmp_enterprise: 4399
+    confidence: 0.85
+
+  - id: jci_facility_explorer
+    vendor: Johnson Controls
+    family: Facility Explorer FX (Niagara OEM)
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 1911, 4911]
+    udp_ports: [47808]
+    protocols: [fox, foxs, http, https, bacnet-ip]
+    http_text: ["Facility Explorer", "fx60", "fx80"]
+    bacnet_vendor_id: 5
+    snmp_enterprise: 4399
+    confidence: 0.8
+
+  - id: alc_webctrl
+    vendor: Automated Logic
+    family: WebCTRL server
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 47806]
+    udp_ports: [47808]
+    protocols: [http, https, bacnet-ip]
+    http_text: ["WebCTRL"]
+    bacnet_vendor_id: 24
+    snmp_enterprise: 7061
+    confidence: 0.9
+
+  - id: alc_controller
+    vendor: Automated Logic
+    family: LGR router or ME controller
+    device_class: bas_controller
+    tcp_ports: []
+    udp_ports: [47808]
+    protocols: [bacnet-ip]
+    bacnet_vendor_id: 24
+    confidence: 0.85
+
+  - id: delta_enteliweb
+    vendor: Delta Controls
+    family: enteliWEB, eBCON, eBMGR
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 4369, 8443]
+    udp_ports: [47808]
+    protocols: [http, https, bacnet-ip]
+    http_text: ["enteliWEB", "eBCON", "eBMGR", "Delta Controls"]
+    bacnet_vendor_id: 8
+    confidence: 0.9
+    notes: Delta devices were also observed on BACnet ports 47821 to 47828, one network per port.
+
+  - id: schneider_ebo
+    vendor: Schneider Electric
+    family: EcoStruxure Building Operation
+    device_class: bas_supervisor
+    tcp_ports: [80, 443]
+    udp_ports: [47808]
+    protocols: [http, https, bacnet-ip]
+    http_text: ["Building Operation WebStation", "WebStation"]
+    bacnet_vendor_id: 10
+    snmp_enterprise: 3833
+    confidence: 0.6
+
+  - id: siemens_desigo
+    vendor: Siemens
+    family: Desigo and OZW web servers
+    device_class: bas_supervisor
+    tcp_ports: [80, 443]
+    udp_ports: [47808]
+    protocols: [http, https, bacnet-ip]
+    http_text: ["Desigo", "OZW672", "OZW772", "Siemens Switzerland Ltd."]
+    bacnet_vendor_id: 7
+    confidence: 0.7
+
+  - id: alerton
+    vendor: Alerton
+    family: Alerton controllers and Compass
+    device_class: bas_controller
+    tcp_ports: [80, 443]
+    udp_ports: [47808]
+    protocols: [http, https, bacnet-ip]
+    bacnet_vendor_id: 18
+    confidence: 0.6
+
+  - id: reliable_controls
+    vendor: Reliable Controls
+    family: RC-WebView
+    device_class: bas_supervisor
+    tcp_ports: [80, 443]
+    udp_ports: [47808]
+    protocols: [http, https, bacnet-ip]
+    http_text: ["RC-WebView", "Reliable Controls"]
+    bacnet_vendor_id: 35
+    snmp_enterprise: 15255
+    confidence: 0.8
+
+  - id: distech
+    vendor: Distech Controls
+    family: EC-BOS and ECLYPSE (Niagara OEM)
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 1911, 4911]
+    udp_ports: [47808]
+    protocols: [fox, foxs, http, https, bacnet-ip]
+    bacnet_vendor_id: 364
+    confidence: 0.7
+
+  - id: lynxspring
+    vendor: Lynxspring
+    family: JENEsys (Niagara OEM)
+    device_class: bas_supervisor
+    tcp_ports: [80, 443, 1911, 4911]
+    udp_ports: [47808]
+    protocols: [fox, foxs, http, https, bacnet-ip]
+    bacnet_vendor_id: 188
+    confidence: 0.7
+
+  - id: trane_symbio
+    vendor: Trane
+    family: Symbio 500
+    device_class: bas_controller
+    tcp_ports: [80, 443, 502]
+    udp_ports: [47808]
+    protocols: [modbus-tcp, bacnet-ip, http, https]
+    bacnet_vendor_id: 2
+    confidence: 0.85
+
+  # ------------------------------------------------------------ cooling and heat trace
+
+  - id: vertiv_liebert_cooling
+    vendor: Vertiv
+    family: Liebert CRAC and iCOM
+    device_class: crac
+    tcp_ports: [23, 80, 443, 502]
+    udp_ports: [161, 47808]
+    protocols: [snmp, bacnet-ip, modbus-tcp, http]
+    http_text: ["Liebert"]
+    bacnet_vendor_id: 56
+    snmp_enterprise: 476
+    confidence: 0.85
+    notes: Newer units announce BACnet vendor id 113 (Vertiv); older ones 56 (Liebert).
+
+  - id: chromalox_intellitrace
+    vendor: Chromalox
+    family: IntelliTrace heat trace controller
+    device_class: heat_trace_controller
+    tcp_ports: [502]
+    udp_ports: []
+    protocols: [modbus-tcp]
+    confidence: 0.85
+
+  # ------------------------------------------------------------ DC power, UPS, metering
+
+  - id: vertiv_dc_power
+    vendor: Vertiv
+    family: NetSure, LMS and Unity DC power controllers
+    device_class: dcplant
+    tcp_ports: [80, 443, 502]
+    udp_ports: [161]
+    protocols: [snmp, modbus-tcp, http, https]
+    http_text: ["NetSure", "LMS1000", "Unity"]
+    snmp_enterprise: 6302
+    confidence: 0.8
+
+  - id: vertiv_nxl_ups
+    vendor: Vertiv
+    family: Liebert NXL UPS
+    device_class: ups
+    tcp_ports: [80, 502]
+    udp_ports: [161, 47808]
+    protocols: [modbus-tcp, bacnet-ip, snmp]
+    bacnet_vendor_id: 113
+    snmp_enterprise: 476
+    confidence: 0.9
+
+  - id: eltek_smartpack
+    vendor: Eltek
+    family: Smartpack and Flatpack
+    device_class: dcplant
+    tcp_ports: [80, 502]
+    udp_ports: [161]
+    protocols: [snmp, modbus-tcp, http]
+    http_text: ["Smartpack", "Flatpack"]
+    snmp_enterprise: 12148
+    confidence: 0.85
+
+  - id: alpha_cordex
+    vendor: Alpha Technologies
+    family: Cordex
+    device_class: dcplant
+    tcp_ports: [80, 502]
+    udp_ports: [161]
+    protocols: [snmp, modbus-tcp, http]
+    http_text: ["Cordex"]
+    snmp_enterprise: 926
+    confidence: 0.85
+
+  - id: omnion_power_plant
+    vendor: OmniOn Power
+    family: Millennium II and Galaxy plant controllers (GE, Lineage and Lucent lineage)
+    device_class: dcplant
+    tcp_ports: [21, 22, 23, 80, 502, 503, 2020]
+    udp_ports: [161]
+    protocols: [snmp, modbus-tcp, http]
+    http_text: ["Millennium II"]
+    confidence: 0.85
+    notes: By far the largest SNMP population observed. No enterprise number is listed because
+      the controller's sysObjectID was not confirmed against the registry.
+
+  - id: eaton_powerware_ups
+    vendor: Eaton
+    family: Powerware UPS
+    device_class: ups
+    tcp_ports: [80, 502]
+    udp_ports: [161]
+    protocols: [snmp, modbus-tcp, http]
+    bacnet_vendor_id: 191
+    snmp_enterprise: 534
+    confidence: 0.8
+
+  - id: apc_nmc
+    vendor: Schneider Electric
+    family: APC Network Management Card
+    device_class: pdu
+    tcp_ports: [21, 22, 23, 80, 443, 502]
+    udp_ports: [161]
+    protocols: [snmp, http, https, modbus-tcp]
+    http_text: ["Network Management Card", "Schneider Electric Industries"]
+    snmp_enterprise: 318
+    confidence: 0.85
+
+  - id: schneider_powerlogic
+    vendor: Schneider Electric
+    family: PowerLogic PM and ION meters
+    device_class: power_meter
+    tcp_ports: [21, 22, 80, 443, 502, 7700, 7701, 7801, 7802, 20000]
+    udp_ports: [47808]
+    protocols: [modbus-tcp, http, https, dnp3, ion, bacnet-ip]
+    http_text: ["PowerLogic", "PM8000", "ION 7650", "ION 8650"]
+    bacnet_vendor_id: 10
+    snmp_enterprise: 3833
+    confidence: 0.85
+    notes: These meters are the DNP3 population on this kind of estate, on TCP 20000.
+
+  - id: trendpoint_enersure
+    vendor: TrendPoint
+    family: EnerSure branch circuit monitor
+    device_class: power_meter
+    tcp_ports: [80, 502]
+    udp_ports: [161]
+    protocols: [modbus-tcp, snmp, http]
+    http_text: ["TrendPoint", "Enersure", "EnerSure"]
+    bacnet_vendor_id: 618
+    snmp_enterprise: 10381
+    confidence: 0.8
+
+  - id: raritan_pdu
+    vendor: Raritan
+    family: EMX and PX
+    device_class: env_monitor
+    tcp_ports: [22, 80, 443, 502]
+    udp_ports: [161]
+    protocols: [snmp, http, https, ssh, modbus-tcp]
+    http_text: ["Raritan", "EMX"]
+    snmp_enterprise: 13742
+    confidence: 0.8
+
+  - id: asco_ats
+    vendor: ASCO
+    family: automatic transfer switch controller
+    device_class: ats
+    tcp_ports: [80, 502, 10001]
+    udp_ports: []
+    protocols: [modbus-tcp, http]
+    confidence: 0.75
+
+  - id: onicon_flow_meter
+    vendor: Onicon
+    family: F-3000 series flow and BTU meters
+    device_class: power_meter
+    tcp_ports: [21, 502, 10000]
+    udp_ports: [47808]
+    protocols: [modbus-tcp, bacnet-ip]
+    bacnet_vendor_id: 206
+    confidence: 0.8
+    notes: Observed on BACnet ports 47821 and 47822 as well as 47808.
+
+  - id: quest_ospreyfms
+    vendor: Quest Controls
+    family: OspreyFMS
+    device_class: dcplant
+    tcp_ports: [22, 80, 443, 502]
+    udp_ports: [161, 47808]
+    protocols: [http, https, snmp, bacnet-ip, modbus-tcp]
+    http_text: ["Osprey"]
+    bacnet_vendor_id: 506
+    snmp_enterprise: 11476
+    confidence: 0.75
+
+  # ------------------------------------------------------------ environment monitors
+
+  - id: avtech_room_alert
+    vendor: AVTECH
+    family: Room Alert
+    device_class: env_monitor
+    tcp_ports: [80]
+    udp_ports: [161]
+    protocols: [http, snmp]
+    http_text: ["Room Alert"]
+    bacnet_vendor_id: 1564
+    snmp_enterprise: 20916
+    confidence: 0.8
+
+  - id: geist_watchdog
+    vendor: Vertiv
+    family: Geist Watchdog
+    device_class: env_monitor
+    tcp_ports: [80, 443]
+    udp_ports: [161]
+    protocols: [http, https, snmp]
+    http_text: ["Watchdog"]
+    snmp_enterprise: 21239
+    confidence: 0.7
+
+  # ------------------------------------------------------------ remote access paths
+  # A match on any of these inside an OT network is worth a look by itself: each one is a
+  # way out that does not pass the boundary firewall.
+
+  - id: moxa_oncell
+    vendor: Moxa
+    family: OnCell cellular gateway
+    device_class: cellular_router
+    tcp_ports: [22, 23, 80, 443]
+    udp_ports: [161]
+    protocols: [http, https, snmp]
+    http_text: ["MOXA OnCell"]
+    bacnet_vendor_id: 1096
+    snmp_enterprise: 8691
+    confidence: 0.9
+
+  - id: sierra_airlink
+    vendor: Sierra Wireless
+    family: AirLink with ACEmanager
+    device_class: cellular_router
+    tcp_ports: [9191, 9443]
+    udp_ports: [161]
+    protocols: [http, https, snmp]
+    http_text: ["SIERRA WIRELESS", "AirLink"]
+    snmp_enterprise: 31322
+    confidence: 0.9
+
+  - id: ewon_flexy
+    vendor: HMS Networks
+    family: Ewon Flexy and Cosy
+    device_class: remote_access_router
+    tcp_ports: [80, 443]
+    udp_ports: []
+    protocols: [http, https]
+    http_text: ["Ewon"]
+    bacnet_vendor_id: 937
+    confidence: 0.85
+
+  - id: mikrotik_routeros
+    vendor: MikroTik
+    family: RouterOS
+    device_class: remote_access_router
+    tcp_ports: [22, 80, 443, 8291]
+    udp_ports: [161]
+    protocols: [http, https, ssh, winbox]
+    http_text: ["MikroTik", "RouterOS"]
+    snmp_enterprise: 14988
+    confidence: 0.8
+
+  # ------------------------------------------------------------ embedded web servers
+  # Low confidence on purpose. These servers ship inside thousands of products, so a match
+  # says "embedded device", not which one.
+
+  - id: rompager
+    vendor: Allegro Software
+    family: RomPager embedded web server
+    device_class: embedded_web
+    tcp_ports: [80]
+    udp_ports: []
+    protocols: [http]
+    http_server: ["Allegro-Software-RomPager"]
+    confidence: 0.4
+
+  - id: goahead
+    vendor: Embedthis
+    family: GoAhead embedded web server
+    device_class: embedded_web
+    tcp_ports: [80]
+    udp_ports: []
+    protocols: [http]
+    http_server: ["GoAhead-Webs", "Embedthis-http"]
+    confidence: 0.4
+
+  - id: boa
+    vendor: Boa
+    family: Boa embedded web server
+    device_class: embedded_web
+    tcp_ports: [80]
+    udp_ports: []
+    protocols: [http]
+    http_server: ["Boa/0.9"]
+    confidence: 0.4
+
+  # ------------------------------------------------------------ other industrial
+
+  - id: abb_mia
+    vendor: ABB
+    family: controller web interface
+    device_class: controller
+    tcp_ports: [80]
+    udp_ports: []
+    protocols: [http]
+    http_server: ["ABB Mia"]
+    bacnet_vendor_id: 127
+    confidence: 0.7
+
+  - id: rockwell_factorytalk
+    vendor: Rockwell Automation
+    family: FactoryTalk ViewPoint
+    device_class: hmi
+    tcp_ports: [80, 44818]
+    udp_ports: []
+    protocols: [http, enip]
+    http_text: ["FTVP", "FactoryTalk"]
+    confidence: 0.7
+
+  - id: siemens_wincc
+    vendor: Siemens
+    family: WinCC Unified
+    device_class: hmi
+    tcp_ports: [102, 443]
+    udp_ports: []
+    protocols: [https, s7comm]
+    http_text: ["WinCC Unified", "WinCC"]
+    confidence: 0.7
+
+  - id: cisco_switch
+    vendor: Cisco
+    family: managed switch
+    device_class: switch
+    tcp_ports: [22, 23, 80, 443]
+    udp_ports: [161]
+    protocols: [snmp, ssh, https]
+    snmp_enterprise: 9
+    confidence: 0.8
+
+# Ports observed open per device class, across every vendor in the class. These feed the
+# port groups in lookups/suricata/ot-port-groups.yaml and the class rows in the Splunk and
+# Zeek port lookups. Observed, not approved: 21 and 23 are in several sets because they are
+# switched on in the field. The rules that use these sets say "a port this class has never
+# been seen on", which is a different and weaker claim than "a port this class should not
+# use". Trim each set to your own policy before relying on it.
+device_classes:
+  dcplant:
+    tcp_ports: [21, 22, 23, 80, 443, 502, 503, 2020]
+    udp_ports: [161]
+  pdu:
+    tcp_ports: [21, 22, 23, 80, 443, 502, 7801, 10000, 20000]
+    udp_ports: [161, 47808, 47821]
+  power_meter:
+    tcp_ports: [21, 22, 23, 80, 443, 502, 7700, 7701, 7801, 7802, 10000, 20000]
+    udp_ports: [161, 47808, 47821, 47822]
+  power_monitor:
+    tcp_ports: [21, 22, 23, 80, 443, 502]
+    udp_ports: [161]
+  bas_controller:
+    tcp_ports: [21, 22, 23, 80, 443, 502]
+    udp_ports: [161, 47808, 47821, 47822, 47825, 47827]
+  bas_supervisor:
+    tcp_ports: [22, 80, 443, 1911, 3011, 4369, 4911, 5011, 8443, 9910, 47806]
+    udp_ports: [47808, 47821]
+  crac:
+    tcp_ports: [23, 80, 443, 502]
+    udp_ports: [161, 47808]
+  ups:
+    tcp_ports: [80, 443, 502]
+    udp_ports: [161, 47808]
+  env_monitor:
+    tcp_ports: [22, 80, 443, 502]
+    udp_ports: [161, 47808]
+  ats:
+    tcp_ports: [80, 502, 10001]
+    udp_ports: []
+
+# BACnet/IP UDP ports in use. 47808 (0xBAC0) is the standard; sites that run several BACnet
+# networks on one segment give each its own port, counting up from 47808.
+bacnet_udp_ports: [47808, 47821, 47822, 47825, 47827]
+
+# Vendor ids and enterprise numbers that have no family entry above but are worth
+# recognising. Same sources and the same checks as the per-family values.
+extra_bacnet_vendor_ids:
+  9: Siemens
+  16: Carrier
+  22: Siemens
+  28: KMC Controls
+  113: Vertiv
+  133: Veris Industries
+  238: Square D
+  245: Contemporary Controls
+  313: Siemens
+
+extra_snmp_enterprises:
+  674: Dell
+  1751: Lucent Technologies
+  2910: General Electric

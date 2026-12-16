@@ -8,6 +8,11 @@ positive or a miss found on a live sensor; the comment above those rules says wh
 
 Verified with `suricata -T` on 8.0.7: 35 rules loaded, 0 failed.
 
+A second template, `rules/ot-device-anchored.rules.in`, adds 18 rules that need a list of
+devices instead of a list of clients, and `fingerprints/` holds a device fingerprint catalog
+that builds lookups for Splunk, Suricata and Zeek. Both are described under
+[Device-anchored rules](#device-anchored-rules) and [Fingerprint lookups](#fingerprint-lookups).
+
 ## What it detects
 
 Four layers, weakest last.
@@ -134,14 +139,117 @@ sessions a minute and missed a brute force that found a weak password in 9 tries
 1001052 match fixed byte offsets in the APDU. Routed traffic with DNET or SNET set moves
 the APDU and those offsets miss it.
 
+## Device-anchored rules
+
+The 35 rules above ask "is this client allowed to speak this protocol". That needs a list of
+clients, and an asset inventory usually cannot supply one: it records what exists, not who
+talks to it. `rules/ot-device-anchored.rules.in` asks the other question, "what is this
+device, and should anyone be doing this to it". Every group it needs is a list of devices,
+which an inventory can fill by filtering on open port or equipment type.
+
+| Sid | Detection | ATT&CK for ICS |
+|---|---|---|
+| 1001100 | Telnet session opened to an OT device | T0886 |
+| 1001101 | Telnet to an OT device from outside the OT address space | T0883 |
+| 1001102 | File upload to an OT device over FTP | T0843 |
+| 1001103 | File download from an OT device over FTP | T0845 |
+| 1001105 | Remote Desktop to an OT host from outside the OT address space | T0886 |
+| 1001106 | BACnet/IP frame on a UDP port not used for BACnet here | T0846 |
+| 1001107 | Modbus write to a device that is only ever read | T0855 |
+| 1001108 | Connection to a DC plant controller on a port that class does not serve | T0846 |
+| 1001109 | Connection to a BAS controller on a port that class does not serve | T0846 |
+| 1001110 | Connection to a UPS or PDU card on a port that class does not serve | T0846 |
+| 1001111 | Niagara Fox hello to a host that is not a known station | T0846 |
+| 1001112 | Unencrypted Niagara Fox session to a station | T0886 |
+| 1001113 | OT web server banner from a host missing from the inventory | |
+| 1001114 | BACnet I-Am from a host missing from the inventory | |
+| 1001115 | Modbus/TCP reply from a host missing from the inventory | |
+| 1001116 | A host answers on a cellular or remote access router management port | T0822 |
+| 1001117 | Moxa OnCell admin page served from inside the OT network | T0822 |
+| 1001118 | Sierra Wireless AirLink admin page served from inside the OT network | T0822 |
+
+```bash
+python scripts/render_rules.py --groups groups.yaml \
+    --template rules/ot-device-anchored.rules.in \
+    --out rules/ot-device-anchored.rules --test
+```
+
+One `groups.yaml` serves both templates: the renderer takes the groups each template uses
+and ignores the rest.
+
+**The port groups are what was observed, not what is approved.** Sids 1001108 to 1001110
+alert on a port a device class has never been seen to answer on. The starting sets in
+`lookups/suricata/ot-port-groups.yaml` include 21 and 23 for several classes because those
+ports are switched on in the field. Trim each set to your policy.
+
+**Two rules correct an assumption in the first template.** Sid 1001002 lists 1911 and 4911
+as ports nothing serves, and sid 1001008 treats UDP 47818 as a probe. On a site with Niagara
+stations or with BACnet networks on ports above 47808, both alert on ordinary traffic. Take
+the ports you serve out of 1001002, drop 1001008, and use 1001106 with your real BACnet port
+list instead.
+
+**Proven on packets, not just parsed.** `tests/replay_test.py` builds a capture with one
+exchange per rule plus controls that must stay silent, replays it through Suricata and
+compares the sids that fired with the sids expected: 22 expected, 22 fired, nothing else.
+It needs scapy.
+
+## Fingerprint lookups
+
+`fingerprints/ot-device-fingerprints.yaml` describes 42 device families found on building
+automation, DC power and cooling networks: the ports they answer on, the Server header or
+page text their web interface sends, their BACnet vendor identifier and their SNMP
+enterprise number. No entry is tied to an address. A fingerprint says what a signal means;
+which host showed it comes from your own traffic.
+
+BACnet vendor identifiers were checked against the ASHRAE assigned list and enterprise
+numbers against the IANA registry on 2026-12-15. A value that could not be confirmed is left
+out.
+
+```bash
+python scripts/build_fingerprint_lookups.py           # rebuild lookups/ from the catalog
+python scripts/build_fingerprint_lookups.py --check   # fail if lookups/ is stale
+```
+
+| Tool | Files | How they are used |
+|---|---|---|
+| Splunk | `lookups/splunk/*.csv`, `transforms.conf.example` | Five CSV lookups: by port, by banner (wildcard), by BACnet vendor id, by enterprise number, and the full family table. |
+| Suricata | `lookups/suricata/ot-fingerprints.rules`, `ot-port-groups.yaml` | 36 generated identification rules (sids 1001200 up) and one port-group variable per device class. |
+| Zeek | `lookups/zeek/*.tsv`, `ot-fingerprints.zeek` | Four Input framework tables and a script that writes `ot_fingerprint.log`. |
+
+**The identification rules are not attack rules.** Each says a device of a known kind is
+present. They are priority 4 and fire once per device per day. Run them for a week and
+compare the hosts they name against your inventory: every host they find that the inventory
+does not list is a finding.
+
+**Suricata gets generated rules, not a dataset.** A Suricata dataset matches a whole buffer
+exactly, and a Server header carries a version that changes, so banners are written as
+`content` matches. Sids are assigned once in `fingerprints/sid-map.yaml` and never
+renumbered, so a suppression written against one keeps working after the catalog grows.
+
+**Zeek reads BACnet from the raw payload.** A stock Zeek has no BACnet analyzer, so the
+script takes the vendor id from the end of an I-Am using `udp_contents`. Add your BACnet
+ports to `udp_content_ports` in the script if they are not 47808, 47821, 47822, 47825 or
+47827. Tested on Zeek 9.0.0 against the replay capture.
+
+**Page-text banners are in Splunk only.** Strings from a page title or body are useful
+against web scan or proxy data, and too costly to match on every response on a sensor. The
+Suricata and Zeek outputs carry Server header banners only.
+
 ## Layout
 
 ```
-rules/ot-attacks.rules.in        the 35 rules, as a template
-rules/threshold.config.example   suppressions, with the reasoning for each
-groups.example.yaml              the inventory the template needs
-scripts/render_rules.py          substitute groups, then suricata -T
-suricata/ot-app-layer.yaml       parser and stream settings the rules depend on
+rules/ot-attacks.rules.in              the 35 client-allowlist rules, as a template
+rules/ot-device-anchored.rules.in      the 18 device-anchored rules, as a template
+rules/threshold.config.example         suppressions, with the reasoning for each
+groups.example.yaml                    the inventory both templates need
+fingerprints/ot-device-fingerprints.yaml   the fingerprint catalog, the only file to edit
+fingerprints/sid-map.yaml              sid assignments for the generated rules
+lookups/splunk, suricata, zeek         generated from the catalog
+lookups/zeek/ot-fingerprints.zeek      the Zeek loader, written by hand
+scripts/render_rules.py                substitute groups, then suricata -T
+scripts/build_fingerprint_lookups.py   catalog to lookups
+tests/replay_test.py                   replay crafted packets and check which rules fire
+suricata/ot-app-layer.yaml             parser and stream settings the rules depend on
 ```
 
 ## Licence

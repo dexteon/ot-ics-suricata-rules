@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Prove the device-anchored and fingerprint rules fire, and only where they should.
+
+`suricata -T` says a rule parses. It says nothing about whether the rule matches the
+traffic it was written for. This builds a small capture with one packet exchange per
+rule, plus control exchanges that must stay silent, replays it through Suricata and
+compares the sids that alerted with the sids that were expected to.
+
+Needs scapy and a Suricata binary:
+
+    python tests/replay_test.py --suricata "C:/Program Files/Suricata/suricata.exe"
+
+Every address is from the example groups file. Nothing here is real traffic.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from scapy.all import IP, TCP, UDP, Ether, Raw, wrpcap
+
+ROOT = Path(__file__).resolve().parent.parent
+NOWIN = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+
+HOME_NET = "[10.10.0.0/16]"
+OUTSIDE = "203.0.113.9"          # not in HOME_NET
+UNKNOWN = "10.10.30.77"          # in HOME_NET, not in OT_INVENTORY
+UNKNOWN_ROUTER = "10.10.30.88"   # the same, playing a cellular gateway
+CLIENT = "10.10.20.99"
+
+packets = []
+clock = [1_700_000_000.0]
+ports = [40000]
+
+
+def emit(pkt):
+    clock[0] += 0.01
+    pkt.time = clock[0]
+    packets.append(Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") / pkt)
+
+
+def sport():
+    ports[0] += 1
+    return ports[0]
+
+
+def syn(src, dst, dport):
+    emit(IP(src=src, dst=dst) / TCP(sport=sport(), dport=dport, flags="S", seq=1000))
+
+
+def synack(src, sport_, dst):
+    emit(IP(src=src, dst=dst) / TCP(sport=sport_, dport=sport(), flags="SA", seq=5000, ack=1001))
+
+
+def session(client, server, dport, turns):
+    """A complete TCP session. turns is a list of ("c" or "s", bytes)."""
+    sp = sport()
+    cseq, sseq = 1000, 5000
+    emit(IP(src=client, dst=server) / TCP(sport=sp, dport=dport, flags="S", seq=cseq))
+    emit(IP(src=server, dst=client) / TCP(sport=dport, dport=sp, flags="SA", seq=sseq, ack=cseq + 1))
+    cseq += 1
+    sseq += 1
+    emit(IP(src=client, dst=server) / TCP(sport=sp, dport=dport, flags="A", seq=cseq, ack=sseq))
+    for who, data in turns:
+        if who == "c":
+            emit(IP(src=client, dst=server) / TCP(sport=sp, dport=dport, flags="PA", seq=cseq, ack=sseq) / Raw(data))
+            cseq += len(data)
+            emit(IP(src=server, dst=client) / TCP(sport=dport, dport=sp, flags="A", seq=sseq, ack=cseq))
+        else:
+            emit(IP(src=server, dst=client) / TCP(sport=dport, dport=sp, flags="PA", seq=sseq, ack=cseq) / Raw(data))
+            sseq += len(data)
+            emit(IP(src=client, dst=server) / TCP(sport=sp, dport=dport, flags="A", seq=cseq, ack=sseq))
+    emit(IP(src=client, dst=server) / TCP(sport=sp, dport=dport, flags="FA", seq=cseq, ack=sseq))
+    emit(IP(src=server, dst=client) / TCP(sport=dport, dport=sp, flags="FA", seq=sseq, ack=cseq + 1))
+    emit(IP(src=client, dst=server) / TCP(sport=sp, dport=dport, flags="A", seq=cseq + 1, ack=sseq + 1))
+
+
+def udp(src, dst, dport, data, sport_=None):
+    emit(IP(src=src, dst=dst) / UDP(sport=sport_ or sport(), dport=dport) / Raw(data))
+
+
+def http_reply(server_header, body=b"<html>ok</html>"):
+    head = (b"HTTP/1.1 200 OK\r\nServer: " + server_header + b"\r\nContent-Type: text/html\r\n"
+            b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n")
+    return head + body
+
+
+GET = b"GET / HTTP/1.1\r\nHost: device\r\nUser-Agent: test\r\n\r\n"
+WHO_IS = bytes.fromhex("810b000c0120ffff00ff1008")
+# I-Am: object id, max APDU 480, segmentation 0, then the vendor id as the last element.
+I_AM_TRIDIUM = bytes.fromhex("810b00180120ffff00ff1000c40200006f2201e091002124")       # vendor 36
+I_AM_DISTECH = bytes.fromhex("810b00190120ffff00ff1000c40200006f2201e0910322016c")     # vendor 364
+MODBUS_WRITE = bytes.fromhex("00010000000601060001000a")   # FC 6, write single register
+MODBUS_WRITE_OK = MODBUS_WRITE
+MODBUS_READ = bytes.fromhex("000200000006010300000001")    # FC 3, read holding register
+MODBUS_READ_OK = bytes.fromhex("00020000000501030200 0a".replace(" ", ""))
+FOX_HELLO = b"fox a 1 -1 fox hello\n{\nfox.version=s:1.0\nid=i:1\n};;\n"
+
+expected: set[int] = set()
+forbidden: set[int] = set()
+
+
+def build(sids: dict[str, int]):
+    # --- exposed management
+    syn(CLIENT, "10.10.40.31", 23)
+    expected.add(1001100)
+    syn(OUTSIDE, "10.10.40.32", 23)
+    expected.add(1001101)
+    session(CLIENT, "10.10.40.40", 21, [
+        ("s", b"220 ready\r\n"), ("c", b"USER a\r\n"), ("s", b"331 password\r\n"),
+        ("c", b"PASS b\r\n"), ("s", b"230 ok\r\n"),
+        ("c", b"STOR firmware.bin\r\n"), ("s", b"150 go\r\n"),
+        ("c", b"RETR config.txt\r\n"), ("s", b"150 go\r\n")])
+    expected.update({1001102, 1001103})
+    syn(OUTSIDE, "10.10.20.50", 3389)
+    expected.add(1001105)
+
+    # --- BACnet on the wrong port, and on a right one as the control
+    udp(CLIENT, "10.10.50.10", 47819, WHO_IS)
+    expected.add(1001106)
+    udp(CLIENT, "10.10.50.10", 47808, WHO_IS)
+
+    # --- Modbus write to a read-only device; a read to the same device is the control
+    session(CLIENT, "10.10.40.40", 502, [("c", MODBUS_WRITE), ("s", MODBUS_WRITE_OK)])
+    expected.add(1001107)
+    session(CLIENT, "10.10.40.41", 502, [("c", MODBUS_READ), ("s", MODBUS_READ_OK)])
+
+    # --- a port the device class does not serve
+    syn(CLIENT, "10.10.40.31", 8080)
+    expected.add(1001108)
+    syn(CLIENT, "10.10.50.5", 4444)
+    expected.add(1001109)
+    syn(CLIENT, "10.10.40.60", 8443)
+    expected.add(1001110)
+    syn(CLIENT, "10.10.40.31", 502)        # control: a port the class does serve
+
+    # --- Niagara Fox
+    session(CLIENT, "10.10.50.99", 1911, [("c", FOX_HELLO), ("s", b"fox a 0 -1 fox hello\n{\n};;\n")])
+    expected.add(1001111)
+    session(CLIENT, "10.10.50.60", 1911, [("c", FOX_HELLO), ("s", b"fox a 0 -1 fox hello\n{\n};;\n")])
+    expected.add(1001112)
+
+    # --- devices missing from the inventory
+    session(CLIENT, UNKNOWN, 80, [("c", GET), ("s", http_reply(b"Niagara Web Server/4.10.0.154"))])
+    expected.update({1001113, sids["http_server:tridium_niagara:Niagara Web Server"]})
+    udp(UNKNOWN, "10.10.255.255", 47808, I_AM_TRIDIUM, sport_=47808)
+    expected.update({1001114, sids["bacnet_vendor:36"]})
+    session(CLIENT, UNKNOWN, 502, [("c", MODBUS_READ), ("s", MODBUS_READ_OK)])
+    expected.add(1001115)
+
+    # --- the same signals from an inventoried host: identified, but not reported missing
+    session(CLIENT, "10.10.50.60", 80, [("c", GET), ("s", http_reply(b"Allegro-Software-RomPager/4.01"))])
+    expected.add(sids["http_server:rompager:Allegro-Software-RomPager"])
+    udp("10.10.50.5", "10.10.255.255", 47808, I_AM_DISTECH, sport_=47808)
+    expected.add(sids["bacnet_vendor:364"])       # a two-byte vendor id
+
+    # --- cellular and remote access routers
+    synack(UNKNOWN_ROUTER, 9191, CLIENT)
+    expected.add(1001116)
+    session(CLIENT, UNKNOWN_ROUTER, 80, [("c", GET), ("s", http_reply(
+        b"lighttpd", b"<html><title>MOXA OnCell G3150A</title></html>"))])
+    expected.add(1001117)
+    session(CLIENT, UNKNOWN_ROUTER, 8080, [("c", GET), ("s", http_reply(
+        b"lighttpd", b"<html><title>Sierra Wireless AirLink ACEmanager</title></html>"))])
+    expected.add(1001118)
+
+    # A vendor id rule must not fire on a different vendor's I-Am.
+    forbidden.add(sids["bacnet_vendor:5"])
+
+    # No Suricata rule reads this one. It is here for the Zeek loader, which takes the
+    # enterprise number (476) out of the sysObjectID an agent returns.
+    from scapy.asn1.asn1 import ASN1_OID
+    from scapy.layers.snmp import SNMP, SNMPresponse, SNMPvarbind
+    emit(IP(src="10.10.40.60", dst=CLIENT) / UDP(sport=161, dport=sport()) / SNMP(
+        community="public", PDU=SNMPresponse(varbindlist=[SNMPvarbind(
+            oid=ASN1_OID("1.3.6.1.2.1.1.2.0"), value=ASN1_OID("1.3.6.1.4.1.476.1.42"))])))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--suricata", default=None)
+    ap.add_argument("--keep", type=Path, default=None, help="directory to keep the capture and logs in")
+    args = ap.parse_args()
+    binary = args.suricata or shutil.which("suricata")
+    if not binary:
+        print("[skip] suricata not found; pass --suricata PATH")
+        return 0
+
+    import yaml
+    with open(ROOT / "fingerprints" / "sid-map.yaml", "r", encoding="utf-8") as fh:
+        sids = yaml.safe_load(fh)
+    build(sids)
+
+    work = args.keep or Path(tempfile.mkdtemp(prefix="ot-replay-"))
+    work.mkdir(parents=True, exist_ok=True)
+    pcap = work / "replay.pcap"
+    wrpcap(str(pcap), packets)
+
+    rendered = work / "anchored.rules"
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "render_rules.py"),
+                    "--groups", str(ROOT / "groups.example.yaml"),
+                    "--template", str(ROOT / "rules" / "ot-device-anchored.rules.in"),
+                    "--out", str(rendered)], check=True, **NOWIN)
+    combined = work / "all.rules"
+    combined.write_text(
+        rendered.read_text(encoding="utf-8")
+        + (ROOT / "lookups" / "suricata" / "ot-fingerprints.rules").read_text(encoding="utf-8"),
+        encoding="utf-8", newline="\n")
+
+    logs = work / "logs"
+    logs.mkdir(exist_ok=True)
+    cmd = [binary, "-r", str(pcap), "-S", str(combined), "-l", str(logs), "-k", "none",
+           "--set", f"vars.address-groups.HOME_NET={HOME_NET}",
+           "--set", "app-layer.protocols.modbus.enabled=yes",
+           "--set", "app-layer.protocols.modbus.detection-ports.dp=502"]
+    proc = subprocess.run(cmd, capture_output=True, text=True, **NOWIN)
+    if proc.returncode != 0:
+        print((proc.stdout + proc.stderr)[-3000:])
+        print(f"[fail] suricata exited {proc.returncode}")
+        return 1
+
+    fired: dict[int, str] = {}
+    with open(logs / "eve.json", "r", encoding="utf-8") as fh:
+        for line in fh:
+            event = json.loads(line)
+            if event.get("event_type") == "alert":
+                fired[event["alert"]["signature_id"]] = event["alert"]["signature"]
+
+    missing = sorted(expected - set(fired))
+    extra = sorted(set(fired) - expected)
+    wrong = sorted(forbidden & set(fired))
+    print(f"[replay] {len(packets)} packets, {len(expected)} sids expected, {len(fired)} fired")
+    for sid in sorted(fired):
+        print(f"  fired {sid}  {fired[sid]}")
+    for sid in missing:
+        print(f"  MISSING {sid}")
+    for sid in extra:
+        print(f"  UNEXPECTED {sid}  {fired[sid]}")
+    for sid in wrong:
+        print(f"  FORBIDDEN {sid}  {fired[sid]}")
+    if missing or extra or wrong:
+        print(f"[fail] capture and logs kept in {work}")
+        return 1
+    print("[ok] every expected rule fired and nothing else did")
+    if not args.keep:
+        shutil.rmtree(work, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

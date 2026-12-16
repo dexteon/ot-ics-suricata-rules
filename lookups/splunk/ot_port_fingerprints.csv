@@ -1,0 +1,251 @@
+port,transport,scope,name,vendor,device_class
+21,tcp,class,bas_controller,,bas_controller
+21,tcp,class,dcplant,,dcplant
+21,tcp,class,pdu,,pdu
+21,tcp,class,power_meter,,power_meter
+21,tcp,class,power_monitor,,power_monitor
+21,tcp,family,apc_nmc,Schneider Electric,pdu
+21,tcp,family,omnion_power_plant,OmniOn Power,dcplant
+21,tcp,family,onicon_flow_meter,Onicon,power_meter
+21,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+22,tcp,class,bas_controller,,bas_controller
+22,tcp,class,bas_supervisor,,bas_supervisor
+22,tcp,class,dcplant,,dcplant
+22,tcp,class,env_monitor,,env_monitor
+22,tcp,class,pdu,,pdu
+22,tcp,class,power_meter,,power_meter
+22,tcp,class,power_monitor,,power_monitor
+22,tcp,family,apc_nmc,Schneider Electric,pdu
+22,tcp,family,cisco_switch,Cisco,switch
+22,tcp,family,mikrotik_routeros,MikroTik,remote_access_router
+22,tcp,family,moxa_oncell,Moxa,cellular_router
+22,tcp,family,omnion_power_plant,OmniOn Power,dcplant
+22,tcp,family,quest_ospreyfms,Quest Controls,dcplant
+22,tcp,family,raritan_pdu,Raritan,env_monitor
+22,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+23,tcp,class,bas_controller,,bas_controller
+23,tcp,class,crac,,crac
+23,tcp,class,dcplant,,dcplant
+23,tcp,class,pdu,,pdu
+23,tcp,class,power_meter,,power_meter
+23,tcp,class,power_monitor,,power_monitor
+23,tcp,family,apc_nmc,Schneider Electric,pdu
+23,tcp,family,cisco_switch,Cisco,switch
+23,tcp,family,moxa_oncell,Moxa,cellular_router
+23,tcp,family,omnion_power_plant,OmniOn Power,dcplant
+23,tcp,family,vertiv_liebert_cooling,Vertiv,crac
+80,tcp,class,ats,,ats
+80,tcp,class,bas_controller,,bas_controller
+80,tcp,class,bas_supervisor,,bas_supervisor
+80,tcp,class,crac,,crac
+80,tcp,class,dcplant,,dcplant
+80,tcp,class,env_monitor,,env_monitor
+80,tcp,class,pdu,,pdu
+80,tcp,class,power_meter,,power_meter
+80,tcp,class,power_monitor,,power_monitor
+80,tcp,class,ups,,ups
+80,tcp,family,abb_mia,ABB,controller
+80,tcp,family,alc_webctrl,Automated Logic,bas_supervisor
+80,tcp,family,alerton,Alerton,bas_controller
+80,tcp,family,alpha_cordex,Alpha Technologies,dcplant
+80,tcp,family,apc_nmc,Schneider Electric,pdu
+80,tcp,family,asco_ats,ASCO,ats
+80,tcp,family,avtech_room_alert,AVTECH,env_monitor
+80,tcp,family,boa,Boa,embedded_web
+80,tcp,family,cisco_switch,Cisco,switch
+80,tcp,family,delta_enteliweb,Delta Controls,bas_supervisor
+80,tcp,family,distech,Distech Controls,bas_supervisor
+80,tcp,family,eaton_powerware_ups,Eaton,ups
+80,tcp,family,eltek_smartpack,Eltek,dcplant
+80,tcp,family,ewon_flexy,HMS Networks,remote_access_router
+80,tcp,family,geist_watchdog,Vertiv,env_monitor
+80,tcp,family,goahead,Embedthis,embedded_web
+80,tcp,family,honeywell_jace,Honeywell,bas_supervisor
+80,tcp,family,jci_facility_explorer,Johnson Controls,bas_supervisor
+80,tcp,family,jci_metasys,Johnson Controls,bas_supervisor
+80,tcp,family,lynxspring,Lynxspring,bas_supervisor
+80,tcp,family,mikrotik_routeros,MikroTik,remote_access_router
+80,tcp,family,moxa_oncell,Moxa,cellular_router
+80,tcp,family,omnion_power_plant,OmniOn Power,dcplant
+80,tcp,family,quest_ospreyfms,Quest Controls,dcplant
+80,tcp,family,raritan_pdu,Raritan,env_monitor
+80,tcp,family,reliable_controls,Reliable Controls,bas_supervisor
+80,tcp,family,rockwell_factorytalk,Rockwell Automation,hmi
+80,tcp,family,rompager,Allegro Software,embedded_web
+80,tcp,family,schneider_ebo,Schneider Electric,bas_supervisor
+80,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+80,tcp,family,siemens_desigo,Siemens,bas_supervisor
+80,tcp,family,trane_symbio,Trane,bas_controller
+80,tcp,family,trendpoint_enersure,TrendPoint,power_meter
+80,tcp,family,tridium_niagara,Tridium,bas_supervisor
+80,tcp,family,vertiv_dc_power,Vertiv,dcplant
+80,tcp,family,vertiv_liebert_cooling,Vertiv,crac
+80,tcp,family,vertiv_nxl_ups,Vertiv,ups
+102,tcp,family,siemens_wincc,Siemens,hmi
+161,udp,class,bas_controller,,bas_controller
+161,udp,class,crac,,crac
+161,udp,class,dcplant,,dcplant
+161,udp,class,env_monitor,,env_monitor
+161,udp,class,pdu,,pdu
+161,udp,class,power_meter,,power_meter
+161,udp,class,power_monitor,,power_monitor
+161,udp,class,ups,,ups
+161,udp,family,alpha_cordex,Alpha Technologies,dcplant
+161,udp,family,apc_nmc,Schneider Electric,pdu
+161,udp,family,avtech_room_alert,AVTECH,env_monitor
+161,udp,family,cisco_switch,Cisco,switch
+161,udp,family,eaton_powerware_ups,Eaton,ups
+161,udp,family,eltek_smartpack,Eltek,dcplant
+161,udp,family,geist_watchdog,Vertiv,env_monitor
+161,udp,family,mikrotik_routeros,MikroTik,remote_access_router
+161,udp,family,moxa_oncell,Moxa,cellular_router
+161,udp,family,omnion_power_plant,OmniOn Power,dcplant
+161,udp,family,quest_ospreyfms,Quest Controls,dcplant
+161,udp,family,raritan_pdu,Raritan,env_monitor
+161,udp,family,sierra_airlink,Sierra Wireless,cellular_router
+161,udp,family,trendpoint_enersure,TrendPoint,power_meter
+161,udp,family,vertiv_dc_power,Vertiv,dcplant
+161,udp,family,vertiv_liebert_cooling,Vertiv,crac
+161,udp,family,vertiv_nxl_ups,Vertiv,ups
+443,tcp,class,bas_controller,,bas_controller
+443,tcp,class,bas_supervisor,,bas_supervisor
+443,tcp,class,crac,,crac
+443,tcp,class,dcplant,,dcplant
+443,tcp,class,env_monitor,,env_monitor
+443,tcp,class,pdu,,pdu
+443,tcp,class,power_meter,,power_meter
+443,tcp,class,power_monitor,,power_monitor
+443,tcp,class,ups,,ups
+443,tcp,family,alc_webctrl,Automated Logic,bas_supervisor
+443,tcp,family,alerton,Alerton,bas_controller
+443,tcp,family,apc_nmc,Schneider Electric,pdu
+443,tcp,family,cisco_switch,Cisco,switch
+443,tcp,family,delta_enteliweb,Delta Controls,bas_supervisor
+443,tcp,family,distech,Distech Controls,bas_supervisor
+443,tcp,family,ewon_flexy,HMS Networks,remote_access_router
+443,tcp,family,geist_watchdog,Vertiv,env_monitor
+443,tcp,family,honeywell_jace,Honeywell,bas_supervisor
+443,tcp,family,jci_facility_explorer,Johnson Controls,bas_supervisor
+443,tcp,family,jci_metasys,Johnson Controls,bas_supervisor
+443,tcp,family,lynxspring,Lynxspring,bas_supervisor
+443,tcp,family,mikrotik_routeros,MikroTik,remote_access_router
+443,tcp,family,moxa_oncell,Moxa,cellular_router
+443,tcp,family,quest_ospreyfms,Quest Controls,dcplant
+443,tcp,family,raritan_pdu,Raritan,env_monitor
+443,tcp,family,reliable_controls,Reliable Controls,bas_supervisor
+443,tcp,family,schneider_ebo,Schneider Electric,bas_supervisor
+443,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+443,tcp,family,siemens_desigo,Siemens,bas_supervisor
+443,tcp,family,siemens_wincc,Siemens,hmi
+443,tcp,family,trane_symbio,Trane,bas_controller
+443,tcp,family,tridium_niagara,Tridium,bas_supervisor
+443,tcp,family,vertiv_dc_power,Vertiv,dcplant
+443,tcp,family,vertiv_liebert_cooling,Vertiv,crac
+502,tcp,class,ats,,ats
+502,tcp,class,bas_controller,,bas_controller
+502,tcp,class,crac,,crac
+502,tcp,class,dcplant,,dcplant
+502,tcp,class,env_monitor,,env_monitor
+502,tcp,class,pdu,,pdu
+502,tcp,class,power_meter,,power_meter
+502,tcp,class,power_monitor,,power_monitor
+502,tcp,class,ups,,ups
+502,tcp,family,alpha_cordex,Alpha Technologies,dcplant
+502,tcp,family,apc_nmc,Schneider Electric,pdu
+502,tcp,family,asco_ats,ASCO,ats
+502,tcp,family,chromalox_intellitrace,Chromalox,heat_trace_controller
+502,tcp,family,eaton_powerware_ups,Eaton,ups
+502,tcp,family,eltek_smartpack,Eltek,dcplant
+502,tcp,family,omnion_power_plant,OmniOn Power,dcplant
+502,tcp,family,onicon_flow_meter,Onicon,power_meter
+502,tcp,family,quest_ospreyfms,Quest Controls,dcplant
+502,tcp,family,raritan_pdu,Raritan,env_monitor
+502,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+502,tcp,family,trane_symbio,Trane,bas_controller
+502,tcp,family,trendpoint_enersure,TrendPoint,power_meter
+502,tcp,family,vertiv_dc_power,Vertiv,dcplant
+502,tcp,family,vertiv_liebert_cooling,Vertiv,crac
+502,tcp,family,vertiv_nxl_ups,Vertiv,ups
+503,tcp,class,dcplant,,dcplant
+503,tcp,family,omnion_power_plant,OmniOn Power,dcplant
+1911,tcp,class,bas_supervisor,,bas_supervisor
+1911,tcp,family,distech,Distech Controls,bas_supervisor
+1911,tcp,family,honeywell_jace,Honeywell,bas_supervisor
+1911,tcp,family,jci_facility_explorer,Johnson Controls,bas_supervisor
+1911,tcp,family,lynxspring,Lynxspring,bas_supervisor
+1911,tcp,family,tridium_niagara,Tridium,bas_supervisor
+2020,tcp,class,dcplant,,dcplant
+2020,tcp,family,omnion_power_plant,OmniOn Power,dcplant
+3011,tcp,class,bas_supervisor,,bas_supervisor
+3011,tcp,family,tridium_niagara,Tridium,bas_supervisor
+4369,tcp,class,bas_supervisor,,bas_supervisor
+4369,tcp,family,delta_enteliweb,Delta Controls,bas_supervisor
+4911,tcp,class,bas_supervisor,,bas_supervisor
+4911,tcp,family,distech,Distech Controls,bas_supervisor
+4911,tcp,family,honeywell_jace,Honeywell,bas_supervisor
+4911,tcp,family,jci_facility_explorer,Johnson Controls,bas_supervisor
+4911,tcp,family,lynxspring,Lynxspring,bas_supervisor
+4911,tcp,family,tridium_niagara,Tridium,bas_supervisor
+5011,tcp,class,bas_supervisor,,bas_supervisor
+5011,tcp,family,tridium_niagara,Tridium,bas_supervisor
+7700,tcp,class,power_meter,,power_meter
+7700,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+7701,tcp,class,power_meter,,power_meter
+7701,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+7801,tcp,class,pdu,,pdu
+7801,tcp,class,power_meter,,power_meter
+7801,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+7802,tcp,class,power_meter,,power_meter
+7802,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+8291,tcp,family,mikrotik_routeros,MikroTik,remote_access_router
+8443,tcp,class,bas_supervisor,,bas_supervisor
+8443,tcp,family,delta_enteliweb,Delta Controls,bas_supervisor
+9191,tcp,family,sierra_airlink,Sierra Wireless,cellular_router
+9443,tcp,family,sierra_airlink,Sierra Wireless,cellular_router
+9910,tcp,class,bas_supervisor,,bas_supervisor
+9910,tcp,family,jci_metasys,Johnson Controls,bas_supervisor
+10000,tcp,class,pdu,,pdu
+10000,tcp,class,power_meter,,power_meter
+10000,tcp,family,onicon_flow_meter,Onicon,power_meter
+10001,tcp,class,ats,,ats
+10001,tcp,family,asco_ats,ASCO,ats
+20000,tcp,class,pdu,,pdu
+20000,tcp,class,power_meter,,power_meter
+20000,tcp,family,schneider_powerlogic,Schneider Electric,power_meter
+44818,tcp,family,rockwell_factorytalk,Rockwell Automation,hmi
+47806,tcp,class,bas_supervisor,,bas_supervisor
+47806,tcp,family,alc_webctrl,Automated Logic,bas_supervisor
+47808,udp,class,bas_controller,,bas_controller
+47808,udp,class,bas_supervisor,,bas_supervisor
+47808,udp,class,crac,,crac
+47808,udp,class,env_monitor,,env_monitor
+47808,udp,class,pdu,,pdu
+47808,udp,class,power_meter,,power_meter
+47808,udp,class,ups,,ups
+47808,udp,family,alc_controller,Automated Logic,bas_controller
+47808,udp,family,alc_webctrl,Automated Logic,bas_supervisor
+47808,udp,family,alerton,Alerton,bas_controller
+47808,udp,family,delta_enteliweb,Delta Controls,bas_supervisor
+47808,udp,family,distech,Distech Controls,bas_supervisor
+47808,udp,family,honeywell_jace,Honeywell,bas_supervisor
+47808,udp,family,jci_facility_explorer,Johnson Controls,bas_supervisor
+47808,udp,family,jci_metasys,Johnson Controls,bas_supervisor
+47808,udp,family,lynxspring,Lynxspring,bas_supervisor
+47808,udp,family,onicon_flow_meter,Onicon,power_meter
+47808,udp,family,quest_ospreyfms,Quest Controls,dcplant
+47808,udp,family,reliable_controls,Reliable Controls,bas_supervisor
+47808,udp,family,schneider_ebo,Schneider Electric,bas_supervisor
+47808,udp,family,schneider_powerlogic,Schneider Electric,power_meter
+47808,udp,family,siemens_desigo,Siemens,bas_supervisor
+47808,udp,family,trane_symbio,Trane,bas_controller
+47808,udp,family,tridium_niagara,Tridium,bas_supervisor
+47808,udp,family,vertiv_liebert_cooling,Vertiv,crac
+47808,udp,family,vertiv_nxl_ups,Vertiv,ups
+47821,udp,class,bas_controller,,bas_controller
+47821,udp,class,bas_supervisor,,bas_supervisor
+47821,udp,class,pdu,,pdu
+47821,udp,class,power_meter,,power_meter
+47822,udp,class,bas_controller,,bas_controller
+47822,udp,class,power_meter,,power_meter
+47825,udp,class,bas_controller,,bas_controller
+47827,udp,class,bas_controller,,bas_controller

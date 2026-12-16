@@ -4,3 +4,5 @@ rules/ot-attacks.rules
 threshold.config
 __pycache__/
 *.py[cod]
+rules/ot-device-anchored.rules
+groups.device.yaml

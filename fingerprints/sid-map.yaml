@@ -1,0 +1,38 @@
+# Sid assignments for the generated rules. Append-only: the build script adds
+# new keys and never renumbers an existing one. Do not edit by hand.
+http_server:tridium_niagara:Niagara Web Server: 1001200
+http_server:rompager:Allegro-Software-RomPager: 1001201
+http_server:goahead:GoAhead-Webs: 1001202
+http_server:goahead:Embedthis-http: 1001203
+http_server:boa:Boa/0.9: 1001204
+http_server:abb_mia:ABB Mia: 1001205
+bacnet_vendor:2: 1001206
+bacnet_vendor:5: 1001207
+bacnet_vendor:7: 1001208
+bacnet_vendor:8: 1001209
+bacnet_vendor:9: 1001210
+bacnet_vendor:10: 1001211
+bacnet_vendor:16: 1001212
+bacnet_vendor:17: 1001213
+bacnet_vendor:18: 1001214
+bacnet_vendor:22: 1001215
+bacnet_vendor:24: 1001216
+bacnet_vendor:28: 1001217
+bacnet_vendor:35: 1001218
+bacnet_vendor:36: 1001219
+bacnet_vendor:56: 1001220
+bacnet_vendor:113: 1001221
+bacnet_vendor:127: 1001222
+bacnet_vendor:133: 1001223
+bacnet_vendor:188: 1001224
+bacnet_vendor:191: 1001225
+bacnet_vendor:206: 1001226
+bacnet_vendor:238: 1001227
+bacnet_vendor:245: 1001228
+bacnet_vendor:313: 1001229
+bacnet_vendor:364: 1001230
+bacnet_vendor:506: 1001231
+bacnet_vendor:618: 1001232
+bacnet_vendor:937: 1001233
+bacnet_vendor:1096: 1001234
+bacnet_vendor:1564: 1001235

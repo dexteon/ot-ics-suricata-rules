@@ -1,0 +1,25 @@
+#fields	enterprise	organization	device_class_hint
+9	Cisco	switch
+318	Schneider Electric	pdu
+476	Vertiv	mixed
+534	Eaton	ups
+674	Dell	-
+926	Alpha Technologies	dcplant
+1751	Lucent Technologies	-
+2910	General Electric	-
+3833	Schneider Electric	mixed
+4131	Tridium	bas_supervisor
+4399	Johnson Controls	bas_supervisor
+6302	Vertiv	dcplant
+7061	Automated Logic	bas_supervisor
+8691	Moxa	cellular_router
+10381	TrendPoint	power_meter
+11476	Quest Controls	dcplant
+12148	Eltek	dcplant
+13742	Raritan	env_monitor
+14988	MikroTik	remote_access_router
+15255	Reliable Controls	bas_supervisor
+20916	AVTECH	env_monitor
+20998	Honeywell	bas_supervisor
+21239	Vertiv	env_monitor
+31322	Sierra Wireless	cellular_router

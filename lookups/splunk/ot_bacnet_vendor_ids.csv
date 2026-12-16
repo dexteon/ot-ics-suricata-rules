@@ -1,0 +1,31 @@
+bacnet_vendor_id,vendor,device_class_hint
+2,Trane,bas_controller
+5,Johnson Controls,bas_supervisor
+7,Siemens,bas_supervisor
+8,Delta Controls,bas_supervisor
+9,Siemens,
+10,Schneider Electric,mixed
+16,Carrier,
+17,Honeywell,bas_supervisor
+18,Alerton,bas_controller
+22,Siemens,
+24,Automated Logic,mixed
+28,KMC Controls,
+35,Reliable Controls,bas_supervisor
+36,Tridium,bas_supervisor
+56,Vertiv,crac
+113,Vertiv,ups
+127,ABB,controller
+133,Veris Industries,
+188,Lynxspring,bas_supervisor
+191,Eaton,ups
+206,Onicon,power_meter
+238,Square D,
+245,Contemporary Controls,
+313,Siemens,
+364,Distech Controls,bas_supervisor
+506,Quest Controls,dcplant
+618,TrendPoint,power_meter
+937,HMS Networks,remote_access_router
+1096,Moxa,cellular_router
+1564,AVTECH,env_monitor

@@ -1,0 +1,7 @@
+#fields	banner	fingerprint_id	vendor	family	device_class
+abb mia	abb_mia	ABB	controller web interface	controller
+allegro-software-rompager	rompager	Allegro Software	RomPager embedded web server	embedded_web
+boa/0.9	boa	Boa	Boa embedded web server	embedded_web
+embedthis-http	goahead	Embedthis	GoAhead embedded web server	embedded_web
+goahead-webs	goahead	Embedthis	GoAhead embedded web server	embedded_web
+niagara web server	tridium_niagara	Tridium	Niagara 4 station or JACE	bas_supervisor

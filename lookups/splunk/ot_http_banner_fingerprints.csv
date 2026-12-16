@@ -1,0 +1,59 @@
+banner,banner_field,fingerprint_id,vendor,family,device_class,confidence
+*Niagara Web Server*,server,tridium_niagara,Tridium,Niagara 4 station or JACE,bas_supervisor,0.95
+*Tridium*,text,tridium_niagara,Tridium,Niagara 4 station or JACE,bas_supervisor,0.95
+*Niagara*,text,tridium_niagara,Tridium,Niagara 4 station or JACE,bas_supervisor,0.95
+*hwNON*,text,honeywell_jace,Honeywell,JACE (Niagara OEM),bas_supervisor,0.8
+*Metasys*,text,jci_metasys,Johnson Controls,Metasys,bas_supervisor,0.85
+*Facility Explorer*,text,jci_facility_explorer,Johnson Controls,Facility Explorer FX (Niagara OEM),bas_supervisor,0.8
+*fx60*,text,jci_facility_explorer,Johnson Controls,Facility Explorer FX (Niagara OEM),bas_supervisor,0.8
+*fx80*,text,jci_facility_explorer,Johnson Controls,Facility Explorer FX (Niagara OEM),bas_supervisor,0.8
+*WebCTRL*,text,alc_webctrl,Automated Logic,WebCTRL server,bas_supervisor,0.9
+*enteliWEB*,text,delta_enteliweb,Delta Controls,"enteliWEB, eBCON, eBMGR",bas_supervisor,0.9
+*eBCON*,text,delta_enteliweb,Delta Controls,"enteliWEB, eBCON, eBMGR",bas_supervisor,0.9
+*eBMGR*,text,delta_enteliweb,Delta Controls,"enteliWEB, eBCON, eBMGR",bas_supervisor,0.9
+*Delta Controls*,text,delta_enteliweb,Delta Controls,"enteliWEB, eBCON, eBMGR",bas_supervisor,0.9
+*Building Operation WebStation*,text,schneider_ebo,Schneider Electric,EcoStruxure Building Operation,bas_supervisor,0.6
+*WebStation*,text,schneider_ebo,Schneider Electric,EcoStruxure Building Operation,bas_supervisor,0.6
+*Desigo*,text,siemens_desigo,Siemens,Desigo and OZW web servers,bas_supervisor,0.7
+*OZW672*,text,siemens_desigo,Siemens,Desigo and OZW web servers,bas_supervisor,0.7
+*OZW772*,text,siemens_desigo,Siemens,Desigo and OZW web servers,bas_supervisor,0.7
+*Siemens Switzerland Ltd.*,text,siemens_desigo,Siemens,Desigo and OZW web servers,bas_supervisor,0.7
+*RC-WebView*,text,reliable_controls,Reliable Controls,RC-WebView,bas_supervisor,0.8
+*Reliable Controls*,text,reliable_controls,Reliable Controls,RC-WebView,bas_supervisor,0.8
+*Liebert*,text,vertiv_liebert_cooling,Vertiv,Liebert CRAC and iCOM,crac,0.85
+*NetSure*,text,vertiv_dc_power,Vertiv,"NetSure, LMS and Unity DC power controllers",dcplant,0.8
+*LMS1000*,text,vertiv_dc_power,Vertiv,"NetSure, LMS and Unity DC power controllers",dcplant,0.8
+*Unity*,text,vertiv_dc_power,Vertiv,"NetSure, LMS and Unity DC power controllers",dcplant,0.8
+*Smartpack*,text,eltek_smartpack,Eltek,Smartpack and Flatpack,dcplant,0.85
+*Flatpack*,text,eltek_smartpack,Eltek,Smartpack and Flatpack,dcplant,0.85
+*Cordex*,text,alpha_cordex,Alpha Technologies,Cordex,dcplant,0.85
+*Millennium II*,text,omnion_power_plant,OmniOn Power,"Millennium II and Galaxy plant controllers (GE, Lineage and Lucent lineage)",dcplant,0.85
+*Network Management Card*,text,apc_nmc,Schneider Electric,APC Network Management Card,pdu,0.85
+*Schneider Electric Industries*,text,apc_nmc,Schneider Electric,APC Network Management Card,pdu,0.85
+*PowerLogic*,text,schneider_powerlogic,Schneider Electric,PowerLogic PM and ION meters,power_meter,0.85
+*PM8000*,text,schneider_powerlogic,Schneider Electric,PowerLogic PM and ION meters,power_meter,0.85
+*ION 7650*,text,schneider_powerlogic,Schneider Electric,PowerLogic PM and ION meters,power_meter,0.85
+*ION 8650*,text,schneider_powerlogic,Schneider Electric,PowerLogic PM and ION meters,power_meter,0.85
+*TrendPoint*,text,trendpoint_enersure,TrendPoint,EnerSure branch circuit monitor,power_meter,0.8
+*Enersure*,text,trendpoint_enersure,TrendPoint,EnerSure branch circuit monitor,power_meter,0.8
+*EnerSure*,text,trendpoint_enersure,TrendPoint,EnerSure branch circuit monitor,power_meter,0.8
+*Raritan*,text,raritan_pdu,Raritan,EMX and PX,env_monitor,0.8
+*EMX*,text,raritan_pdu,Raritan,EMX and PX,env_monitor,0.8
+*Osprey*,text,quest_ospreyfms,Quest Controls,OspreyFMS,dcplant,0.75
+*Room Alert*,text,avtech_room_alert,AVTECH,Room Alert,env_monitor,0.8
+*Watchdog*,text,geist_watchdog,Vertiv,Geist Watchdog,env_monitor,0.7
+*MOXA OnCell*,text,moxa_oncell,Moxa,OnCell cellular gateway,cellular_router,0.9
+*SIERRA WIRELESS*,text,sierra_airlink,Sierra Wireless,AirLink with ACEmanager,cellular_router,0.9
+*AirLink*,text,sierra_airlink,Sierra Wireless,AirLink with ACEmanager,cellular_router,0.9
+*Ewon*,text,ewon_flexy,HMS Networks,Ewon Flexy and Cosy,remote_access_router,0.85
+*MikroTik*,text,mikrotik_routeros,MikroTik,RouterOS,remote_access_router,0.8
+*RouterOS*,text,mikrotik_routeros,MikroTik,RouterOS,remote_access_router,0.8
+*Allegro-Software-RomPager*,server,rompager,Allegro Software,RomPager embedded web server,embedded_web,0.4
+*GoAhead-Webs*,server,goahead,Embedthis,GoAhead embedded web server,embedded_web,0.4
+*Embedthis-http*,server,goahead,Embedthis,GoAhead embedded web server,embedded_web,0.4
+*Boa/0.9*,server,boa,Boa,Boa embedded web server,embedded_web,0.4
+*ABB Mia*,server,abb_mia,ABB,controller web interface,controller,0.7
+*FTVP*,text,rockwell_factorytalk,Rockwell Automation,FactoryTalk ViewPoint,hmi,0.7
+*FactoryTalk*,text,rockwell_factorytalk,Rockwell Automation,FactoryTalk ViewPoint,hmi,0.7
+*WinCC Unified*,text,siemens_wincc,Siemens,WinCC Unified,hmi,0.7
+*WinCC*,text,siemens_wincc,Siemens,WinCC Unified,hmi,0.7

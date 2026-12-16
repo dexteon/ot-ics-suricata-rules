@@ -1,0 +1,135 @@
+# OT/ICS device-anchored detections, sids 1001100 to 1001199.
+#
+# The rules in ot-attacks.rules.in ask "is this client allowed to speak this protocol", and
+# they need a list of clients. An asset inventory usually cannot supply one: it records what
+# exists, not who talks to it. These rules ask the other question, "what is this device, and
+# is that a thing anyone should be doing to it", and need only what an inventory does hold:
+# which addresses are which kind of device.
+#
+# This is a template. scripts/render_rules.py replaces each double-braced name from
+# groups.yaml:
+#
+#   {{TELNET_EXPOSED}}             devices with Telnet switched on
+#   {{FTP_EXPOSED}}                devices with FTP switched on
+#   {{RDP_EXPOSED}}                OT hosts with Remote Desktop switched on
+#   {{MODBUS_READONLY_DEVICES}}    Modbus devices nobody should write to (meters, monitors)
+#   {{DCPLANT_DEVICES}}            DC power plant controllers
+#   {{BAS_CONTROLLERS}}            building automation field controllers
+#   {{UPS_PDU_DEVICES}}            UPS and PDU management cards
+#   {{NIAGARA_STATIONS}}           Niagara stations and JACEs
+#   {{OT_INVENTORY}}               every OT address the inventory knows about
+#   {{BACNET_UDP_PORTS}}           every UDP port BACnet/IP runs on here
+#   {{DCPLANT_TCP_PORTS}}          TCP ports DC plant controllers are expected to answer on
+#   {{BAS_CONTROLLER_TCP_PORTS}}   the same for BAS controllers
+#   {{UPS_PDU_TCP_PORTS}}          the same for UPS and PDU cards
+#
+# Starting values for the port groups are in lookups/suricata/ot-port-groups.yaml, built
+# from fingerprints/ot-device-fingerprints.yaml.
+#
+# A device group that is too small makes a rule quiet, not noisy: a device left out of
+# {{TELNET_EXPOSED}} is simply not watched. The exception is {{OT_INVENTORY}}, which is used
+# negated. Leave a real device out of it and the three inventory rules at the bottom report
+# that device as unknown, which is the correct result for an inventory with a hole in it.
+
+# ---------------------------------------------------------------- exposed management
+
+# Telnet has no Suricata 8 parser, so the login itself cannot be read and these match the
+# connection. On most estates the set is small enough to alert on every new client: a few
+# dozen devices out of thousands. The honest fix is to turn Telnet off, and this rule is the
+# list of who would notice if you did.
+alert tcp any any -> {{TELNET_EXPOSED}} 23 (msg:"OT exposure: Telnet session opened to an OT device"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:policy-violation; sid:1001100; rev:1; metadata:mitre T0886;)
+
+# The same connection from outside the OT address space. There is no good reason for this
+# one, so it is priority 1 and limited per source and destination pair, not per source.
+alert tcp !$HOME_NET any -> {{TELNET_EXPOSED}} 23 (msg:"OT exposure: Telnet to an OT device from outside the OT address space"; flow:to_server; flags:S,12; threshold:type limit, track by_both, count 1, seconds 300; classtype:policy-violation; priority:1; sid:1001101; rev:1; metadata:mitre T0883;)
+
+# FTP is how firmware and configuration move on and off this class of device, in cleartext.
+# An upload is the write path: firmware, a configuration file, or a web page. A legitimate
+# upgrade trips this, so it should line up with a change record every time it fires.
+alert ftp any any -> {{FTP_EXPOSED}} any (msg:"OT exposure: file upload to an OT device over FTP"; ftp.command; content:"STOR"; threshold:type limit, track by_src, count 1, seconds 300; classtype:policy-violation; priority:1; sid:1001102; rev:1; metadata:mitre T0843;)
+
+# The read path: pulling a configuration or a log off the device. A backup script that does
+# this nightly will fire once an hour at most; suppress that one source and keep the rule.
+alert ftp any any -> {{FTP_EXPOSED}} any (msg:"OT exposure: file download from an OT device over FTP"; ftp.command; content:"RETR"; threshold:type limit, track by_src, count 1, seconds 3600; classtype:policy-violation; sid:1001103; rev:1; metadata:mitre T0845;)
+
+# Remote Desktop to an OT host from outside the OT address space. Inside it, RDP between a
+# jump host and a front end is ordinary and is left alone.
+alert tcp !$HOME_NET any -> {{RDP_EXPOSED}} 3389 (msg:"OT exposure: Remote Desktop to an OT host from outside the OT address space"; flow:to_server; flags:S,12; threshold:type limit, track by_both, count 1, seconds 300; classtype:policy-violation; priority:1; sid:1001105; rev:1; metadata:mitre T0886;)
+
+# ---------------------------------------------------------------- protocol on the wrong port
+
+# BACnet/IP on a UDP port that is not one of yours. Sites that run several BACnet networks on
+# one segment give each its own port, counting up from 47808, so "not 47808" is the wrong
+# test: list every port in use and alert on the rest. A scanner sweeping for BACnet devices
+# walks exactly that range.
+#
+# There is no BACnet parser, so this recognises the frame by its first bytes: BVLC type
+# 0x81, function 0x0a (unicast) or 0x0b (broadcast), a plausible length, and NPDU version 1.
+# Four bytes is a thin signature. Expect an occasional match on unrelated UDP and judge the
+# rule by whether the destination port sits near 47808.
+alert udp any any -> $HOME_NET !{{BACNET_UDP_PORTS}} (msg:"OT recon: BACnet/IP frame on a UDP port this network does not use for BACnet"; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; byte_test:2,>=,6,2; byte_test:2,<=,1497,2; content:"|01|"; offset:4; depth:1; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001106; rev:1; metadata:mitre T0846;)
+
+# ---------------------------------------------------------------- commands to the wrong device
+
+# A write to a device that only ever gets read. Power meters, flow meters and power monitors
+# are polled for readings; nothing in normal operation writes a register on one. This needs
+# no list of approved writers, which is what makes it usable where sid 1001030 is not.
+alert modbus any any -> {{MODBUS_READONLY_DEVICES}} 502 (msg:"OT command: Modbus write to a device that is only ever read"; modbus: access write; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001107; rev:1; metadata:mitre T0855;)
+
+# ---------------------------------------------------------------- unexpected port for the device class
+
+# A connection attempt to a known device on a port its class has never been seen to answer
+# on. A scanner trips this on its first probe of the device, long before it has swept enough
+# ports for sid 1001007 to count 40. The port groups are what was observed open, not what is
+# approved, so a port you later close should come out of the group at the same time.
+alert tcp any any -> {{DCPLANT_DEVICES}} !{{DCPLANT_TCP_PORTS}} (msg:"OT recon: connection to a DC plant controller on a port that class does not serve"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001108; rev:1; metadata:mitre T0846;)
+alert tcp any any -> {{BAS_CONTROLLERS}} !{{BAS_CONTROLLER_TCP_PORTS}} (msg:"OT recon: connection to a BAS controller on a port that class does not serve"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001109; rev:1; metadata:mitre T0846;)
+alert tcp any any -> {{UPS_PDU_DEVICES}} !{{UPS_PDU_TCP_PORTS}} (msg:"OT recon: connection to a UPS or PDU card on a port that class does not serve"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001110; rev:1; metadata:mitre T0846;)
+
+# ---------------------------------------------------------------- Niagara Fox
+
+# A Fox client opens with the line "fox a 1 -1 fox hello". Seeing that sent to a host that is
+# not a known station means one of two things: a station nobody recorded, or a tool asking
+# every host whether it is one. Both are worth knowing. Matches any port, because the point
+# is to find Fox where it is not expected.
+alert tcp any any -> [$HOME_NET,!{{NIAGARA_STATIONS}}] any (msg:"OT inventory: Niagara Fox hello to a host that is not a known station"; flow:established,to_server; content:"fox a "; depth:6; content:"fox hello"; distance:0; within:16; threshold:type limit, track by_both, count 1, seconds 3600; classtype:attempted-recon; sid:1001111; rev:1; metadata:mitre T0846;)
+
+# Fox on 1911 is unencrypted; 4911 is the same protocol inside TLS. A station still
+# answering on 1911 is a configuration finding, not an attack, so this is one alert per
+# client per day and no priority.
+alert tcp any any -> {{NIAGARA_STATIONS}} 1911 (msg:"OT exposure: unencrypted Niagara Fox session to a station (use Fox over TLS on 4911)"; flow:established,to_server; content:"fox a "; depth:6; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001112; rev:1; metadata:mitre T0886;)
+
+# ---------------------------------------------------------------- devices missing from the inventory
+#
+# Each of these fires on a host inside the OT address space that behaves like an OT device
+# and is not in {{OT_INVENTORY}}. They are how the inventory gets corrected from the wire,
+# and on the first day they will mostly find devices the inventory missed. After that, a
+# new one is either a change nobody recorded or a device somebody brought in.
+
+# An embedded or building-automation web server. The alternation is the Server header
+# strings from fingerprints/ot-device-fingerprints.yaml; scripts/build_fingerprint_lookups.py
+# --check fails if a catalog entry is missing from it.
+alert http [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: OT web server banner from a host missing from the inventory"; flow:established,to_client; http.server; pcre:"/Niagara Web Server|Allegro-Software-RomPager|GoAhead-Webs|Embedthis-http|Boa\/0\.9|ABB Mia/i"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001113; rev:1; metadata:ot_signal uninventoried_device;)
+
+# A BACnet I-Am: the answer a device gives to Who-Is, and the one frame only a real BACnet
+# device sends. Unconfirmed request (0x10), service 0 (I-Am), then the object identifier tag.
+alert udp [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: BACnet I-Am from a host missing from the inventory"; content:"|81|"; depth:1; content:"|10 00 c4|"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001114; rev:1; metadata:ot_signal uninventoried_device;)
+
+# A Modbus/TCP reply. The MBAP header carries protocol id 0 at bytes 2 and 3 and a length at
+# bytes 4 and 5 that is never more than 254, so byte 4 is always 0.
+alert tcp [$HOME_NET,!{{OT_INVENTORY}}] 502 -> any any (msg:"OT inventory: Modbus/TCP reply from a host missing from the inventory"; flow:established,to_client; content:"|00 00 00|"; offset:2; depth:3; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001115; rev:1; metadata:ot_signal uninventoried_device;)
+
+# ---------------------------------------------------------------- ways out that skip the firewall
+
+# A cellular gateway or a remote access router inside an OT network is a path to the internet
+# that the boundary firewall never sees. These find the device by what it answers, since a
+# vendor's modem in a cabinet is not going to be in anyone's inventory.
+#
+# 9191 and 9443 are Sierra Wireless ACEmanager; 8291 is MikroTik Winbox. A SYN-ACK from one
+# of those ports means something is listening, which is the finding.
+alert tcp $HOME_NET [8291,9191,9443] -> any any (msg:"OT exposure: a host answers on a cellular or remote access router management port"; flags:SA,12; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:1; sid:1001116; rev:1; metadata:mitre T0822;)
+
+# The admin pages name themselves. These two read the response body, which is costly, so
+# they are scoped to responses from inside the OT address space and nothing else.
+alert http $HOME_NET any -> any any (msg:"OT exposure: Moxa OnCell cellular gateway admin page served from inside the OT network"; flow:established,to_client; file.data; content:"MOXA OnCell"; nocase; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:1; sid:1001117; rev:1; metadata:mitre T0822;)
+alert http $HOME_NET any -> any any (msg:"OT exposure: Sierra Wireless AirLink admin page served from inside the OT network"; flow:established,to_client; file.data; content:"Sierra Wireless"; nocase; content:"AirLink"; nocase; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:1; sid:1001118; rev:1; metadata:mitre T0822;)
