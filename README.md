@@ -257,6 +257,29 @@ ports to `udp_content_ports` in the script if they are not 47808, 47821, 47822, 
 against web scan or proxy data, and too costly to match on every response on a sensor. The
 Suricata and Zeek outputs carry Server header banners only.
 
+## Splunk detection ideas
+
+[ideas/splunk-detection-ideas.csv](ideas/splunk-detection-ideas.csv) lists 71 detection
+ideas for an OT estate whose servers report to Splunk. Open it as a spreadsheet. Each row
+has the data source, the events and fields to search, the logic in one or two sentences,
+the baseline or lookup it needs, an ATT&CK technique where one fits, and a priority.
+
+| Category | Ideas | Examples |
+|---|---|---|
+| Protocol attribution | 12 | Modbus or BACnet from a process outside the allowlist |
+| Logon and account | 9 | interactive or RDP logon on a server that runs as a service |
+| Sensor health and coverage | 8 | server gone silent, back under a new agent id, ingest lag |
+| Execution on head-end servers | 16 | head-end service spawning a shell, new listening port |
+| Staging and exfiltration | 5 | archive then outbound session, removable media |
+| Network path and egress | 11 | OT host reaching the internet directly, new egress path |
+| Inventory and identity | 8 | port outside the device class, identity drift |
+| Correlation | 2 | several ideas firing on one host in a day |
+
+These are ideas, not finished searches. The endpoint rows name CrowdStrike FDR events and
+fields (`NetworkConnectIP4`, `ProcessRollup2`, `UserLogon`); your add-on may rename some of
+them, for example with a `_decimal` suffix, so check each against your own index before
+you build on it. None of them has been run against live data.
+
 ## Layout
 
 ```
@@ -270,6 +293,7 @@ lookups/splunk, suricata, zeek         generated from the catalog
 lookups/zeek/ot-fingerprints.zeek      the Zeek loader, written by hand
 scripts/render_rules.py                substitute groups, then suricata -T
 scripts/build_fingerprint_lookups.py   catalog to lookups
+ideas/splunk-detection-ideas.csv       71 Splunk detection ideas, one per row
 tests/replay_test.py                   replay crafted packets and check which rules fire
 suricata/ot-app-layer.yaml             parser and stream settings the rules depend on
 ```
