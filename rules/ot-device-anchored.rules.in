@@ -113,7 +113,9 @@ alert http [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: OT w
 
 # A BACnet I-Am: the answer a device gives to Who-Is, and the one frame only a real BACnet
 # device sends. Unconfirmed request (0x10), service 0 (I-Am), then the object identifier tag.
-alert udp [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: BACnet I-Am from a host missing from the inventory"; content:"|81|"; depth:1; content:"|10 00 c4|"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001114; rev:1; metadata:ot_signal uninventoried_device;)
+# Unicast and broadcast frames only (BVLC function 0x0a, 0x0b): a forwarded frame (0x04)
+# comes from the BBMD that relayed it, and would report the BBMD instead of the device.
+alert udp [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: BACnet I-Am from a host missing from the inventory"; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; content:"|10 00 c4|"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001114; rev:1; metadata:ot_signal uninventoried_device;)
 
 # A Modbus/TCP reply. The MBAP header carries protocol id 0 at bytes 2 and 3 and a length at
 # bytes 4 and 5 that is never more than 254, so byte 4 is always 0.

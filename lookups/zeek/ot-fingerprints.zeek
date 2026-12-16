@@ -76,15 +76,30 @@ global seen: set[addr, string, string] &create_expire=relog_after;
 
 # The Input framework reads in a thread. When Zeek replays a capture it would otherwise
 # start on the packets before the tables are filled and miss the first matches, so packet
-# processing is held until all four tables have loaded.
-global tables_pending: set[string] = { "ot_ports", "ot_banners", "ot_bacnet", "ot_enterprises" };
+# processing is held until all four tables have loaded. That is done for a capture only.
+# On a live interface the tables fill within a moment of starting, and a sensor must never
+# wait on a file: a missing table would leave it holding packets for good.
+global tables_pending: set[string] = set();
+
+# A table file that is not there is reported and skipped, so its signal goes unlabelled
+# and nothing waits on it.
+function table_present(name: string, path: string): bool
+    {
+    if ( file_size(path) >= 0.0 )
+        {
+        add tables_pending[name];
+        return T;
+        }
+    Reporter::warning(fmt("OTFingerprint: %s not found, the %s table stays empty", path, name));
+    return F;
+    }
 
 event Input::end_of_data(name: string, source: string)
     {
     if ( name !in tables_pending )
         return;
     delete tables_pending[name];
-    if ( |tables_pending| == 0 )
+    if ( |tables_pending| == 0 && reading_traces() )
         continue_processing();
     }
 
@@ -108,18 +123,26 @@ function note(host: addr, signal: string, value: string, vendor: string, family:
 event zeek_init() &priority=5
     {
     Log::create_stream(LOG, [$columns=Info, $ev=log_ot_fingerprint, $path="ot_fingerprint"]);
-    suspend_processing();
 
-    Input::add_table([$source=table_dir + "/ot_port_fingerprints.tsv", $name="ot_ports",
-                      $idx=PortIdx, $val=PortVal, $destination=ports]);
-    Input::add_table([$source=table_dir + "/ot_http_server_fingerprints.tsv",
-                      $name="ot_banners", $idx=BannerIdx, $val=BannerVal,
-                      $destination=banners]);
-    Input::add_table([$source=table_dir + "/ot_bacnet_vendor_ids.tsv", $name="ot_bacnet",
-                      $idx=VendorIdx, $val=VendorVal, $destination=bacnet_ids]);
-    Input::add_table([$source=table_dir + "/ot_snmp_enterprise_ids.tsv",
-                      $name="ot_enterprises", $idx=EnterpriseIdx, $val=EnterpriseVal,
-                      $destination=enterprises]);
+    local f = table_dir + "/ot_port_fingerprints.tsv";
+    if ( table_present("ot_ports", f) )
+        Input::add_table([$source=f, $name="ot_ports", $idx=PortIdx, $val=PortVal,
+                          $destination=ports]);
+    f = table_dir + "/ot_http_server_fingerprints.tsv";
+    if ( table_present("ot_banners", f) )
+        Input::add_table([$source=f, $name="ot_banners", $idx=BannerIdx, $val=BannerVal,
+                          $destination=banners]);
+    f = table_dir + "/ot_bacnet_vendor_ids.tsv";
+    if ( table_present("ot_bacnet", f) )
+        Input::add_table([$source=f, $name="ot_bacnet", $idx=VendorIdx, $val=VendorVal,
+                          $destination=bacnet_ids]);
+    f = table_dir + "/ot_snmp_enterprise_ids.tsv";
+    if ( table_present("ot_enterprises", f) )
+        Input::add_table([$source=f, $name="ot_enterprises", $idx=EnterpriseIdx,
+                          $val=EnterpriseVal, $destination=enterprises]);
+
+    if ( reading_traces() && |tables_pending| > 0 )
+        suspend_processing();
     }
 
 # The banner table is small, so walking it for every Server header is cheap. Keys are
@@ -149,6 +172,19 @@ event udp_contents(u: connection, is_orig: bool, contents: string)
     if ( n < 12 || contents[0] != "\x81" )
         return;
 
+    # Who sent it. A unicast (0x0a) or broadcast (0x0b) frame comes from the device. A
+    # forwarded frame (0x04) comes from the BBMD that relayed it, and carries the device's
+    # own address in the four bytes after the BVLC header. Anything else is not an I-Am.
+    local host = is_orig ? u$id$orig_h : u$id$resp_h;
+    if ( contents[1] == "\x04" )
+        {
+        if ( n < 22 )
+            return;
+        host = raw_bytes_to_v4_addr(contents[4:8]);
+        }
+    else if ( contents[1] != "\x0a" && contents[1] != "\x0b" )
+        return;
+
     # Zeek refuses a substring search for a string that contains a NUL byte, so the
     # 0x10 0x00 0xc4 marker is found with a pattern and its middle byte checked after.
     local m = match_pattern(contents, /\x10.\xc4/);
@@ -163,7 +199,6 @@ event udp_contents(u: connection, is_orig: bool, contents: string)
     else
         return;
 
-    local host = is_orig ? u$id$orig_h : u$id$resp_h;
     if ( vendor_id in bacnet_ids )
         {
         local v = bacnet_ids[vendor_id];

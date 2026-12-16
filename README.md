@@ -177,10 +177,32 @@ python scripts/render_rules.py --groups groups.yaml \
 One `groups.yaml` serves both templates: the renderer takes the groups each template uses
 and ignores the rest.
 
-**The port groups are what was observed, not what is approved.** Sids 1001108 to 1001110
-alert on a port a device class has never been seen to answer on. The starting sets in
-`lookups/suricata/ot-port-groups.yaml` include 21 and 23 for several classes because those
-ports are switched on in the field. Trim each set to your policy.
+**Large groups go in `suricata.yaml`, not in the rule.** Suricata reads a rule line into an
+8 KB buffer and cuts off the rest, so a group of more than a few hundred addresses cannot be
+written into a rule. The renderer refuses to write a line that long. Add `--vars-out`:
+
+```bash
+python scripts/render_rules.py --groups groups.yaml \
+    --template rules/ot-device-anchored.rules.in \
+    --out rules/ot-device-anchored.rules \
+    --vars-out ot-device-groups.yaml --test --home-net "[10.10.0.0/16]"
+```
+
+The address groups are then written to `ot-device-groups.yaml` as address-group variables
+and the rules refer to them as `$NAME`. Copy those lines into the `address-groups` block
+already in your `suricata.yaml`. Do not load the file with `include:`, because Suricata
+replaces the whole `vars` block with an included one and `HOME_NET` goes with it. Tested
+with 13,000 addresses in one group: 18 rules loaded in under 10 seconds.
+
+**The port groups are what is commonly open, not what is approved.** Sids 1001108 to
+1001110 alert on a port outside a device class's port group. The starting sets in
+`lookups/suricata/ot-port-groups.yaml` include 21 and 23 for several classes because
+devices of those classes often ship with FTP and Telnet on. Trim each set to your policy.
+
+**A relayed BACnet reply is not attributed.** An I-Am forwarded by a BBMD arrives from the
+BBMD's address, not the device's. Sid 1001114 and the generated vendor id rules match
+unicast and broadcast frames only, so they never name the relay as the device. The Zeek
+script reads the device's own address out of the forwarded frame and logs that.
 
 **Two rules correct an assumption in the first template.** Sid 1001002 lists 1911 and 4911
 as ports nothing serves, and sid 1001008 treats UDP 47818 as a probe. On a site with Niagara
@@ -191,7 +213,7 @@ list instead.
 **Proven on packets, not just parsed.** `tests/replay_test.py` builds a capture with one
 exchange per rule plus controls that must stay silent, replays it through Suricata and
 compares the sids that fired with the sids expected: 22 expected, 22 fired, nothing else.
-It needs scapy.
+`--vars` runs the same check with the groups rendered as variables. It needs scapy.
 
 ## Fingerprint lookups
 

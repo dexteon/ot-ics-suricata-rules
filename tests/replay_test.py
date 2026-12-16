@@ -103,8 +103,14 @@ MODBUS_READ = bytes.fromhex("000200000006010300000001")    # FC 3, read holding 
 MODBUS_READ_OK = bytes.fromhex("00020000000501030200 0a".replace(" ", ""))
 FOX_HELLO = b"fox a 1 -1 fox hello\n{\nfox.version=s:1.0\nid=i:1\n};;\n"
 
+# BVLC function 4, then the originating address and port, then the same NPDU and APDU.
+I_AM_FORWARDED_JCI = bytes.fromhex(
+    "8104001e" "0a0a3208" "bac0" "0120ffff00ff" "1000c40200006f2201e091002105")  # vendor 5
+BBMD = "10.10.30.99"             # in HOME_NET, not in OT_INVENTORY
+
 expected: set[int] = set()
 forbidden: set[int] = set()
+silent_sources: set[str] = set()
 
 
 def build(sids: dict[str, int]):
@@ -174,6 +180,15 @@ def build(sids: dict[str, int]):
     # A vendor id rule must not fire on a different vendor's I-Am.
     forbidden.add(sids["bacnet_vendor:5"])
 
+    # A forwarded I-Am: relayed by a BBMD, so the packet's source is the relay and the
+    # device's own address (10.10.50.8) is inside the frame. The Suricata rules cannot
+    # read that address and must stay silent, or they would name the relay as the device.
+    # Vendor id 5 appears nowhere else in the capture, and the relay is outside the
+    # inventory, so a hit on either would show here. The Zeek loader reads the inner
+    # address and should log vendor 5 against 10.10.50.8.
+    udp(BBMD, "10.10.255.255", 47808, I_AM_FORWARDED_JCI, sport_=47808)
+    silent_sources.add(BBMD)
+
     # No Suricata rule reads this one. It is here for the Zeek loader, which takes the
     # enterprise number (476) out of the sysObjectID an agent returns.
     from scapy.asn1.asn1 import ASN1_OID
@@ -187,6 +202,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suricata", default=None)
     ap.add_argument("--keep", type=Path, default=None, help="directory to keep the capture and logs in")
+    ap.add_argument("--vars", action="store_true",
+                    help="render the address groups as suricata.yaml variables (--vars-out) "
+                         "instead of writing them into the rules")
     args = ap.parse_args()
     binary = args.suricata or shutil.which("suricata")
     if not binary:
@@ -204,10 +222,26 @@ def main() -> int:
     wrpcap(str(pcap), packets)
 
     rendered = work / "anchored.rules"
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "render_rules.py"),
-                    "--groups", str(ROOT / "groups.example.yaml"),
-                    "--template", str(ROOT / "rules" / "ot-device-anchored.rules.in"),
-                    "--out", str(rendered)], check=True, **NOWIN)
+    render = [sys.executable, str(ROOT / "scripts" / "render_rules.py"),
+              "--groups", str(ROOT / "groups.example.yaml"),
+              "--template", str(ROOT / "rules" / "ot-device-anchored.rules.in"),
+              "--out", str(rendered)]
+    include = None
+    if args.vars:
+        # The other way to render: address groups as suricata.yaml variables. An included
+        # file replaces the whole vars block, so the test copy carries HOME_NET as well.
+        fragment = work / "ot-device-groups.yaml"
+        render += ["--vars-out", str(fragment)]
+    subprocess.run(render, check=True, **NOWIN)
+    if args.vars:
+        with open(fragment, "r", encoding="utf-8") as fh:
+            names = yaml.safe_load(fh)["vars"]["address-groups"]
+        include = work / "test-vars.yaml"
+        lines = ["%YAML 1.1", "---", "vars:", "  address-groups:", f'    HOME_NET: "{HOME_NET}"']
+        lines += [f'    {name}: "{value}"' for name, value in names.items()]
+        lines += ["  port-groups:", "    TEREDO_PORTS: 3544", "    VXLAN_PORTS: 4789",
+                  "    GENEVE_PORTS: 6081"]
+        include.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     combined = work / "all.rules"
     combined.write_text(
         rendered.read_text(encoding="utf-8")
@@ -220,6 +254,8 @@ def main() -> int:
            "--set", f"vars.address-groups.HOME_NET={HOME_NET}",
            "--set", "app-layer.protocols.modbus.enabled=yes",
            "--set", "app-layer.protocols.modbus.detection-ports.dp=502"]
+    if include:
+        cmd += ["--include", str(include)]
     proc = subprocess.run(cmd, capture_output=True, text=True, **NOWIN)
     if proc.returncode != 0:
         print((proc.stdout + proc.stderr)[-3000:])
@@ -227,15 +263,18 @@ def main() -> int:
         return 1
 
     fired: dict[int, str] = {}
+    noisy: list[str] = []
     with open(logs / "eve.json", "r", encoding="utf-8") as fh:
         for line in fh:
             event = json.loads(line)
             if event.get("event_type") == "alert":
                 fired[event["alert"]["signature_id"]] = event["alert"]["signature"]
+                if event.get("src_ip") in silent_sources:
+                    noisy.append(f'{event["src_ip"]} sid {event["alert"]["signature_id"]}')
 
     missing = sorted(expected - set(fired))
     extra = sorted(set(fired) - expected)
-    wrong = sorted(forbidden & set(fired))
+    wrong = sorted(forbidden & set(fired)) + noisy
     print(f"[replay] {len(packets)} packets, {len(expected)} sids expected, {len(fired)} fired")
     for sid in sorted(fired):
         print(f"  fired {sid}  {fired[sid]}")
@@ -243,8 +282,8 @@ def main() -> int:
         print(f"  MISSING {sid}")
     for sid in extra:
         print(f"  UNEXPECTED {sid}  {fired[sid]}")
-    for sid in wrong:
-        print(f"  FORBIDDEN {sid}  {fired[sid]}")
+    for item in wrong:
+        print(f"  FORBIDDEN {item}  {fired.get(item, 'alert from a source that must stay silent')}")
     if missing or extra or wrong:
         print(f"[fail] capture and logs kept in {work}")
         return 1

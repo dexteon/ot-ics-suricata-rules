@@ -300,8 +300,12 @@ def build_suricata(cat: dict, sidmap: dict[str, int]) -> dict[str, str]:
         width = 2 if vid < 256 else 3
         msg = suricata_text(f"OT fingerprint: BACnet I-Am from a {vendor} device (vendor id {vid})")
         meta = f"ot_bacnet_vendor_id {vid}" + (f", ot_device_class {hint}" if hint else "")
+        # BVLC function 0x0a (unicast) or 0x0b (broadcast) only. A forwarded frame (0x04)
+        # arrives from the BBMD that relayed it, so its source address is not the device
+        # and the rule would name the wrong host.
         lines.append(
             f'alert udp $HOME_NET any -> any any (msg:"{msg}"; content:"|81|"; depth:1; '
+            f'byte_test:1,>=,10,1; byte_test:1,<=,11,1; '
             f'content:"|10 00 c4|"; content:"|91|"; distance:4; content:"|{tail}|"; '
             f'distance:1; within:{width}; isdataat:!1,relative; '
             f'threshold:type limit, track by_src, count 1, seconds 86400; '
