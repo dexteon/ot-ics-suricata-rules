@@ -62,12 +62,6 @@ def load_catalog() -> dict:
         for port in fam["tcp_ports"] + fam["udp_ports"]:
             if not isinstance(port, int) or not 0 < port < 65536:
                 raise SystemExit(f"[err] family {fam['id']}: {port!r} is not a port")
-        for text in fam["http_server"] + fam["http_text"]:
-            # These strings go into a Suricata content match, a CSV cell and a tab
-            # separated file. Refuse the characters that would break any of the three.
-            if any(ch in text for ch in '";|\t\n\\'):
-                raise SystemExit(f"[err] family {fam['id']}: banner {text!r} has a "
-                                 "character that cannot be written to every lookup")
     return cat
 
 
@@ -246,6 +240,27 @@ def suricata_text(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"').replace(";", "\\;")
 
 
+def suricata_content(value: str) -> str:
+    """Write a string as a Suricata content pattern, whatever characters it holds.
+
+    Quotes, semicolons, colons, pipes, backslashes and anything outside printable ASCII
+    are written as hex bytes between pipes, which is how a content pattern carries them.
+    """
+    out: list[str] = []
+    run: list[str] = []          # hex bytes waiting to be written as one |.. ..| group
+    for byte in value.encode("utf-8"):
+        if 0x20 <= byte <= 0x7e and chr(byte) not in '";:|\\':
+            if run:
+                out.append("|" + " ".join(run) + "|")
+                run = []
+            out.append(chr(byte))
+        else:
+            run.append(f"{byte:02x}")
+    if run:
+        out.append("|" + " ".join(run) + "|")
+    return "".join(out)
+
+
 def build_suricata(cat: dict, sidmap: dict[str, int]) -> dict[str, str]:
     files = {}
 
@@ -287,7 +302,7 @@ def build_suricata(cat: dict, sidmap: dict[str, int]) -> dict[str, str]:
             msg = suricata_text(f"OT fingerprint: {fam['vendor']} {fam['family']} (Server header)")
             lines.append(
                 f'alert http $HOME_NET any -> any any (msg:"{msg}"; '
-                f'flow:established,to_client; http.server; content:"{suricata_text(text)}"; '
+                f'flow:established,to_client; http.server; content:"{suricata_content(text)}"; '
                 f'nocase; threshold:type limit, track by_src, count 1, seconds 86400; '
                 f'classtype:not-suspicious; priority:4; sid:{sid}; rev:1; '
                 f'metadata:ot_fingerprint {fam["id"]}, ot_device_class {fam["device_class"]};)')
@@ -336,10 +351,18 @@ def build_suricata(cat: dict, sidmap: dict[str, int]) -> dict[str, str]:
 
 # ---------------------------------------------------------------------- Zeek
 
+def tsv_cell(value) -> str:
+    """One cell of a Zeek table. The ASCII reader reads \\xNN back as that byte, so a tab,
+    a line break or a backslash inside a value is written that way and cannot split a row."""
+    if value == "":
+        return "-"
+    return "".join(f"\\x{ord(ch):02x}" if ch in "\t\r\n\\" else ch for ch in str(value))
+
+
 def tsv_text(header: list[str], rows: list[list]) -> str:
     out = ["#fields\t" + "\t".join(header)]
     for row in rows:
-        out.append("\t".join("-" if v == "" else str(v) for v in row))
+        out.append("\t".join(tsv_cell(v) for v in row))
     return "\n".join(out) + "\n"
 
 
