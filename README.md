@@ -1,14 +1,15 @@
 # OT/ICS Suricata rules
 
-35 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP, Kerberos, FTP
+38 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP, Kerberos, FTP
 and the web logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written against a
 simulated plant that attacked itself on a schedule, so the thresholds come from measured
-traffic rather than guesswork. Thirteen of the 35 carry a revision above 1. Seven fixed a
+traffic rather than guesswork. Sixteen of the 38 carry a revision above 1. Seven fixed a
 false positive or a miss found on a live sensor, four fixed one found by replaying crafted
-packets, and two reworded a message; the comment above those rules says what happened.
+packets, three replaced an exact `dsize` match that missed pipelined Modbus messages, and
+two reworded a message; the comment above those rules says what happened.
 
-Verified with `suricata -T` on 8.0.7: 35 rules loaded, 0 failed. Then replayed:
-`tests/replay_attacks_test.py` sends crafted traffic for every rule, and all 35 fire while
+Verified with `suricata -T` on 8.0.7: 38 rules loaded, 0 failed. Then replayed:
+`tests/replay_attacks_test.py` sends crafted traffic for every rule, and all 38 fire while
 the control traffic stays silent.
 
 Needs Suricata 8.0 or later. Sids 1001070, 1001102 and 1001103 use the `ftp.reply` and
@@ -72,6 +73,9 @@ per run, which is what any competent tool does. Those sid numbers are left free,
 | 1001041 | DNP3 warm restart | T0816 |
 | 1001042 | DNP3 direct operate from an unknown master | T0855 |
 | 1001043 | DNP3 disable unsolicited responses | T0815 |
+| 1001044 | DNP3 select from an unknown master | T0855 |
+| 1001045 | DNP3 operate from an unknown master | T0855 |
+| 1001046 | DNP3 direct operate without acknowledgement from an unknown master | T0855 |
 | 1001050 | BACnet WriteProperty | T0836 |
 | 1001051 | BACnet DeviceCommunicationControl | T0814 |
 | 1001052 | BACnet ReinitializeDevice | T0816 |
@@ -160,7 +164,7 @@ not cover:
 | Protocol | Covered | Not covered |
 |---|---|---|
 | BACnet/IP | WriteProperty (15), DeviceCommunicationControl (17), ReinitializeDevice (20), sent to an IP device | WritePropertyMultiple (16), and any command routed to a device behind a BACnet router |
-| DNP3 | Direct operate (5), cold and warm restart (13, 14), disable unsolicited (21) | Select and operate (3, 4), direct operate without acknowledgement (6) |
+| DNP3 | Select, operate, direct operate and direct operate without acknowledgement (3, 4, 5, 6) from a host that is not a known master, cold and warm restart (13, 14), disable unsolicited (21) | The same functions from a known master that has been compromised |
 | Modbus | Any write from an unknown writer, a read of 100 or more input registers (function 4) | A large read of holding registers (function 3) |
 | FTP to a device | STOR and RETR | STOU and APPE |
 
@@ -173,7 +177,7 @@ constant.
 
 ## Device-anchored rules
 
-The 35 rules above ask "is this client allowed to speak this protocol". That needs a list of
+The 38 rules above ask "is this client allowed to speak this protocol". That needs a list of
 clients, and an asset inventory usually cannot supply one: it records what exists, not who
 talks to it. `rules/ot-device-anchored.rules.in` asks the other question, "what is this
 device, and should anyone be doing this to it". Every group it needs is a list of devices,
@@ -257,7 +261,7 @@ list instead.
 exchange per rule plus controls that must stay silent, replays it through Suricata and
 compares the sids that fired with the sids expected: 22 expected, 22 fired, nothing else.
 `--vars` runs the same check with the groups rendered as variables. It needs scapy.
-`tests/replay_attacks_test.py` does the same for the first template: 35 expected, 35 fired.
+`tests/replay_attacks_test.py` does the same for the first template: 38 expected, 38 fired.
 
 ## Fingerprint lookups
 
@@ -327,7 +331,7 @@ you build on it. None of them has been run against live data.
 ## Layout
 
 ```
-rules/ot-attacks.rules.in              the 35 client-allowlist rules, as a template
+rules/ot-attacks.rules.in              the 38 client-allowlist rules, as a template
 rules/ot-device-anchored.rules.in      the 18 device-anchored rules, as a template
 rules/threshold.config.example         suppressions, with the reasoning for each
 groups.example.yaml                    the inventory both templates need
@@ -337,11 +341,28 @@ lookups/splunk, suricata, zeek         generated from the catalog
 lookups/zeek/ot-fingerprints.zeek      the Zeek loader, written by hand
 scripts/render_rules.py                substitute groups, then suricata -T
 scripts/build_fingerprint_lookups.py   catalog to lookups
+scripts/lint_rules.py                  static checks: sid, rev, msg, classtype, duplicates, addresses, dashes
+scripts/check_rule_sync.py             compare sid and rev against another copy of a rule file
 ideas/splunk-detection-ideas.csv       71 Splunk detection ideas, one per row
 tests/replay_test.py                   replay crafted packets and check which rules fire
-tests/replay_attacks_test.py           the same for the 35 client-allowlist rules
+tests/replay_attacks_test.py           the same for the 38 client-allowlist rules
+tests/test_lint_and_sync.py            unit tests for the lint and the sync check (no Suricata needed)
 suricata/ot-app-layer.yaml             parser and stream settings the rules depend on
+.github/workflows/ci.yml               lint, unit tests, render, then the replay tests on Suricata 8
 ```
+
+## Checks
+
+```bash
+python scripts/lint_rules.py                              # lint every rules/*.rules.in
+python -m unittest discover -s tests -p "test_*.py"       # unit tests, no Suricata needed
+python scripts/check_rule_sync.py PATH/TO/OTHER/COPY      # exit 1 when sids or revs differ
+```
+
+Run `check_rule_sync.py` against any private copy of `rules/ot-attacks.rules.in` after editing
+the rules here. It compares sid and rev, and `--allow-extra`, `--ignore SID`,
+`--strict-text` and `--strip-msg-prefix` cover copies that differ on purpose. Updating a
+copy on disk does not update a running sensor: reload the sensor afterwards.
 
 ## Licence
 

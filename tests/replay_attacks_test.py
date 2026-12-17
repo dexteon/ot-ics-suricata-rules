@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove the 35 client-allowlist rules fire, and stay quiet where they should.
+"""Prove the 38 client-allowlist rules fire, and stay quiet where they should.
 
 The companion of replay_test.py, for rules/ot-attacks.rules.in. It builds a capture with
 one exchange per rule plus control exchanges, renders the template with the example
@@ -293,6 +293,14 @@ def build():
     rt.session(MASTER, OUTSTATION, 20000, [("c", dnp3_request(21, bytes.fromhex("3c02063c03063c0406")))])
     expected.add(1001043)
 
+    # Select (3), operate (4) and direct operate without acknowledgement (6), from a host that
+    # is not a known master, and the same three from the master.
+    for sid, function in ((1001044, 3), (1001045, 4), (1001046, 6)):
+        rt.session(ROGUE, OUTSTATION, 20000, [("c", dnp3_request(function, crob))])
+        expected.add(sid)
+        rt.session(MASTER, OUTSTATION2, 20000, [("c", dnp3_request(function, crob))])
+        must_not(sid, OUTSTATION2, f"DNP3 function {function} from a known master")
+
     # BACnet confirmed requests sent straight to an IP device: no routing fields.
     def confirmed(service: int, npdu: bytes = b"\x01\x04") -> bytes:
         apdu = bytes([0x00, 0x05, 0x01, service]) + bytes.fromhex("0c0200000119553e44000000003f")
@@ -334,6 +342,26 @@ def build():
     must_not(1001065, PLC2, "a read of ten registers")
     rt.session(CLIENT_RW, PLC, 502, [("c", modbus(4, 255, bytes.fromhex("2b0e0100")))])
     expected.add(1001066)
+
+    # Rev 2 of 1001011, 1001065 and 1001066 no longer depends on one request or reply being
+    # the whole TCP segment (dsize). Here each is the first message in a segment that carries
+    # a second one behind it, which dsize:9, dsize:12 and dsize:11 could not match.
+    rt.session(CLIENT_RO, "10.10.70.22", 502, [
+        ("c", modbus(5, 1, bytes.fromhex("0400000064")) + modbus(6, 1, bytes.fromhex("0300000001")))])
+    must_fire(1001065, "10.10.70.22", "a register dump pipelined with a second request")
+    rt.session(CLIENT_RO, "10.10.70.23", 502, [
+        ("c", modbus(7, 255, bytes.fromhex("2b0e0100")) + modbus(8, 1, bytes.fromhex("0300000001")))])
+    must_fire(1001066, "10.10.70.23", "a device identification request pipelined with a second request")
+    turns = []
+    for tid in range(21, 31):
+        turns += [("c", modbus(tid, 1, b"\x41")), ("s", modbus(tid, 1, b"\xc1\x01") + modbus(tid + 100, 1, b"\xc1\x01"))]
+    rt.session(CLIENT_RW, "10.10.70.25", 502, turns)
+    must_fire(1001011, "10.10.70.25", "exception replies two to a segment")
+    # A header that is not Modbus (protocol id not zero) is not a register dump.
+    bogus = bytearray(modbus(9, 1, bytes.fromhex("0400000064")))
+    bogus[2:4] = b"\x12\x34"
+    rt.session(CLIENT_RO, "10.10.70.26", 502, [("c", bytes(bogus))])
+    must_not(1001065, "10.10.70.26", "a payload whose protocol id is not zero")
 
     rt.session(MASTER, OUTSTATION2, 20000, [("c", dnp3(0xC9))])
     expected.add(1001067)

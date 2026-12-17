@@ -57,7 +57,13 @@ alert udp !{{BACNET_CLIENTS}} any -> $HOME_NET 47808 (msg:"OT baseline: BACnet W
 alert modbus any any -> $HOME_NET 502 (msg:"OT recon: Modbus read device identification (FC 43)"; modbus: function 43; threshold:type limit, track by_src, count 1, seconds 60; classtype:attempted-recon; sid:1001010; rev:1; metadata:mitre T0888;)
 
 # Many Modbus exception replies to one client: function code or address enumeration.
-alert tcp $HOME_NET 502 -> any any (msg:"OT recon: many Modbus exception replies to one client (function sweep)"; flow:established,to_client; dsize:9; byte_test:1,&,0x80,7; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001011; rev:1; metadata:mitre T0846;)
+#
+# Rev 2 replaced dsize:9 with a check of the MBAP header itself: protocol id 0 at bytes 2 and
+# 3, and a length field of 3 (unit id, function code with the high bit set, exception code).
+# dsize looks at one TCP segment, so a reply that shared a segment with another reply, or a
+# sensor that reassembled the stream, stopped matching. The header test still matches the first
+# reply in the segment.
+alert tcp $HOME_NET 502 -> any any (msg:"OT recon: many Modbus exception replies to one client (function sweep)"; flow:established,to_client; content:"|00 00|"; offset:2; depth:2; byte_test:2,=,3,4; byte_test:1,&,0x80,7; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001011; rev:2; metadata:mitre T0846;)
 
 # ---------------------------------------------------------------- credential attacks
 
@@ -132,6 +138,15 @@ alert dnp3 any any -> $HOME_NET 20000 (msg:"OT command: DNP3 warm restart"; dnp3
 alert dnp3 !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT command: DNP3 direct operate from a host that is not a known master"; dnp3_func:5; classtype:policy-violation; priority:1; sid:1001042; rev:1; metadata:mitre T0855;)
 alert dnp3 any any -> $HOME_NET 20000 (msg:"OT command: DNP3 disable unsolicited responses"; dnp3_func:21; classtype:attempted-dos; sid:1001043; rev:1; metadata:mitre T0815;)
 
+# The other three DNP3 control functions, scoped the same way as 1001042 (direct operate, 5).
+# Select (3) and operate (4) are the two halves of select-before-operate, so a host that is not
+# a known master doing either one is as unwelcome as one sending a direct operate. Function 6 is
+# direct operate with no acknowledgement. dnp3_func takes one function per rule, so each has its
+# own sid. Both halves of a select-before-operate alert, one alert per half.
+alert dnp3 !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT command: DNP3 select from a host that is not a known master"; dnp3_func:3; classtype:policy-violation; priority:1; sid:1001044; rev:1; metadata:mitre T0855;)
+alert dnp3 !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT command: DNP3 operate from a host that is not a known master"; dnp3_func:4; classtype:policy-violation; priority:1; sid:1001045; rev:1; metadata:mitre T0855;)
+alert dnp3 !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT command: DNP3 direct operate without acknowledgement from a host that is not a known master"; dnp3_func:6; classtype:policy-violation; priority:1; sid:1001046; rev:1; metadata:mitre T0855;)
+
 # BACnet/IP has no Suricata parser. These match BVLC (0x81), NPDU version 1 with no routing
 # fields, a confirmed request APDU (type 0) and the service choice byte.
 #
@@ -166,10 +181,15 @@ alert tcp any any -> $HOME_NET any (msg:"OT recon tool: nmap SIP or RTSP OPTIONS
 
 # A scanner reads 100 input registers at address 0 from every Modbus device. Normal pollers
 # read what the application needs, which is usually far fewer. Raise the count if yours read more.
-alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus read of 100 or more registers (inventory dump)"; flow:established,to_server; dsize:12; byte_test:1,=,4,7; byte_test:2,>=,100,10; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001065; rev:1; metadata:mitre T0802;)
+alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus read of 100 or more registers (inventory dump)"; flow:established,to_server; content:"|00 00|"; offset:2; depth:2; byte_test:2,=,6,4; byte_test:1,=,4,7; byte_test:2,>=,100,10; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001065; rev:2; metadata:mitre T0802;)
 
 # Function 43 / MEI 14 to unit id 255 is how a scanner finds a device whose unit id it does not know.
-alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus device-identification request to unit id 255"; flow:established,to_server; dsize:11; byte_test:1,=,255,6; byte_test:1,=,43,7; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001066; rev:1; metadata:mitre T0888;)
+#
+# Rev 2 of this rule and of 1001065 replaced dsize with a check of the MBAP header: protocol id
+# 0 and the length field (6 for a register read, 5 for this four byte device identification
+# request). dsize matched one whole TCP segment, so a request pipelined behind another one in
+# the same segment slipped past; the header test still sees the first request.
+alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus device-identification request to unit id 255"; flow:established,to_server; content:"|00 00|"; offset:2; depth:2; byte_test:2,=,5,4; byte_test:1,=,255,6; byte_test:1,=,43,7; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001066; rev:2; metadata:mitre T0888;)
 
 # DNP3 link status request (link function 9, control byte 0xC9). Masters normally poll with
 # 0xC4, unconfirmed user data. A master with link keep-alives switched on sends this same
