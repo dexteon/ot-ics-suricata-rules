@@ -154,6 +154,23 @@ alerted as a write, a communication lockout or a restart.
 local network and missed the global broadcast, which is the form most tools send. Rev 2
 matches both.
 
+**What no rule here looks at.** Each of these is a command a rule on the same protocol does
+not cover:
+
+| Protocol | Covered | Not covered |
+|---|---|---|
+| BACnet/IP | WriteProperty (15), DeviceCommunicationControl (17), ReinitializeDevice (20), sent to an IP device | WritePropertyMultiple (16), and any command routed to a device behind a BACnet router |
+| DNP3 | Direct operate (5), cold and warm restart (13, 14), disable unsolicited (21) | Select and operate (3, 4), direct operate without acknowledgement (6) |
+| Modbus | Any write from an unknown writer, a read of 100 or more input registers (function 4) | A large read of holding registers (function 3) |
+| FTP to a device | STOR and RETR | STOU and APPE |
+
+**What has and has not been tested.** Every rule in both templates loads on Suricata 8.0.7
+and fires on a crafted capture, with control traffic that must stay silent. Nothing here has
+run against traffic from a live network since the second pass on 2026-12-16, so the false
+positive rate of the revised rules is unmeasured. Of the 36 generated identification rules,
+4 have fired in a replay; the other 32 share their two shapes and differ only in the
+constant.
+
 ## Device-anchored rules
 
 The 35 rules above ask "is this client allowed to speak this protocol". That needs a list of
