@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lint the rule templates and repo text
+        run: python scripts/lint_rules.py
+      - name: Unit tests for the lint and the sync check
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  replay:
+    # The rules need Suricata 8.0 or later (sid 1001070 uses ftp.reply). The Ubuntu archive
+    # package is 7.0, which cannot load them, so this job installs the OISF stable PPA build.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Suricata and the Python dependencies
+        run: |
+          sudo add-apt-repository -y ppa:oisf/suricata-stable
+          sudo apt-get update
+          sudo apt-get install -y suricata
+          python -m pip install --upgrade pip
+          python -m pip install scapy pyyaml
+      - name: Require Suricata 8
+        run: |
+          suricata -V
+          suricata -V | grep -E "version 8\."
+      - name: Fingerprint lookups are up to date
+        run: python scripts/build_fingerprint_lookups.py --check
+      - name: Render both templates and load them with suricata -T
+        run: |
+          python scripts/render_rules.py --groups groups.example.yaml --out "$RUNNER_TEMP/ot-attacks.rules" --test
+          python scripts/render_rules.py --groups groups.example.yaml --template rules/ot-device-anchored.rules.in --out "$RUNNER_TEMP/ot-device-anchored.rules" --test
+      - name: Replay crafted traffic, client-allowlist rules
+        run: python tests/replay_attacks_test.py
+      - name: Replay crafted traffic, device-anchored rules
+        run: python tests/replay_test.py
