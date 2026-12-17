@@ -133,10 +133,13 @@ def build(sids: dict[str, int]):
         ("s", b"220 ready\r\n"), ("c", b"USER a\r\n"), ("s", b"331 password\r\n"),
         ("c", b"PASS b\r\n"), ("s", b"230 ok\r\n"),
         ("c", b"STOR firmware.bin\r\n"), ("s", b"150 go\r\n"), ("s", b"226 done\r\n"),
+        ("c", b"QUIT\r\n"), ("s", b"221 bye\r\n")])
+    # The download gets its own control session. With STOR and RETR in one session,
+    # Suricata 8.0.7 fires both rules and 8.0.3 (the CI build) fires only the STOR one.
+    session(CLIENT, "10.10.40.40", 21, [
+        ("s", b"220 ready\r\n"), ("c", b"USER a\r\n"), ("s", b"331 password\r\n"),
+        ("c", b"PASS b\r\n"), ("s", b"230 ok\r\n"),
         ("c", b"RETR config.txt\r\n"), ("s", b"150 go\r\n"), ("s", b"226 done\r\n"),
-        # Close the control session the way a client does. Suricata 8.0.3 does not
-        # inspect an FTP command that is the last thing in a capture with no reply
-        # after it, so without this the RETR rule fires on 8.0.7 and not on 8.0.3.
         ("c", b"QUIT\r\n"), ("s", b"221 bye\r\n")])
     expected.update({1001102, 1001103})
     syn(OUTSIDE, "10.10.20.50", 3389)
