@@ -108,6 +108,16 @@ I_AM_FORWARDED_JCI = bytes.fromhex(
     "8104001e" "0a0a3208" "bac0" "0120ffff00ff" "1000c40200006f2201e091002105")  # vendor 5
 BBMD = "10.10.30.99"             # in HOME_NET, not in OT_INVENTORY
 
+# NPDU control 0x28: destination and source network fields both present. Global broadcast,
+# then source network 5, a one-byte MAC (12) and the hop count, then the same I-Am.
+I_AM_ROUTED_SIEMENS = bytes.fromhex(
+    "810b001c" "0128ffff00" "0005010c" "ff" "1000c40200006f2201e091002107")       # vendor 7
+BAC_ROUTER = "10.10.50.12"       # in OT_INVENTORY: an inventoried BACnet router
+
+# A ReadProperty request and its answer, sent straight to an IP device.
+READ_PROPERTY = bytes.fromhex("810a0011" "0104" "0005010c" "0c020000011975")
+READ_PROPERTY_ACK = bytes.fromhex("810a0014" "0100" "30010c" "0c0200000119753e21243f")
+
 expected: set[int] = set()
 forbidden: set[int] = set()
 silent_sources: set[str] = set()
@@ -132,6 +142,12 @@ def build(sids: dict[str, int]):
     udp(CLIENT, "10.10.50.10", 47819, WHO_IS)
     expected.add(1001106)
     udp(CLIENT, "10.10.50.10", 47808, WHO_IS)
+    # Control: a client that sends from an ordinary high port gets its answer back on that
+    # port. The answer is BACnet on a port outside the list, and it is not a probe.
+    high = sport()
+    udp(CLIENT, "10.10.50.11", 47808, READ_PROPERTY, sport_=high)
+    udp("10.10.50.11", CLIENT, high, READ_PROPERTY_ACK, sport_=47808)
+    silent_sources.add("10.10.50.11")
 
     # --- Modbus write to a read-only device; a read to the same device is the control
     session(CLIENT, "10.10.40.40", 502, [("c", MODBUS_WRITE), ("s", MODBUS_WRITE_OK)])
@@ -188,6 +204,15 @@ def build(sids: dict[str, int]):
     # address and should log vendor 5 against 10.10.50.8.
     udp(BBMD, "10.10.255.255", 47808, I_AM_FORWARDED_JCI, sport_=47808)
     silent_sources.add(BBMD)
+
+    # A routed I-Am: a device on a serial trunk answers through a BACnet router, so the
+    # packet comes from the router's address and names the device's network (5) and MAC
+    # (12) in the source fields. The vendor (Siemens, id 7) belongs to the device behind
+    # the router, so no vendor rule may pin it on the router. Vendor id 7 appears nowhere
+    # else in the capture.
+    udp(BAC_ROUTER, "10.10.255.255", 47808, I_AM_ROUTED_SIEMENS, sport_=47808)
+    silent_sources.add(BAC_ROUTER)
+    forbidden.add(sids["bacnet_vendor:7"])
 
     # No Suricata rule reads this one. It is here for the Zeek loader, which takes the
     # enterprise number (476) out of the sysObjectID an agent returns.

@@ -5,6 +5,8 @@
 ##!
 ##!   http_server      a Server response header containing a known banner
 ##!   bacnet_vendor    the vendor identifier in a BACnet I-Am
+##!   bacnet_vendor_routed   the same, from an I-Am a BACnet router passed on: the host
+##!                    is the router and the vendor is a device behind it
 ##!   snmp_enterprise  an enterprise number in an OID an SNMP agent returned
 ##!   port             a connection answered on a catalog port (off by default)
 ##!
@@ -25,7 +27,8 @@ export {
     type Info: record {
         ts:           time   &log;
         host:         addr   &log;
-        ## Which kind of evidence: http_server, bacnet_vendor, snmp_enterprise or port.
+        ## Which kind of evidence: http_server, bacnet_vendor, bacnet_vendor_routed,
+        ## snmp_enterprise or port.
         signal:       string &log;
         ## The value seen: the header, the vendor id, the enterprise number, the port.
         value:        string &log;
@@ -166,6 +169,11 @@ event http_header(c: connection, is_orig: bool, original_name: string, name: str
 # tag 0x21 and one byte for ids under 256, tag 0x22 and two bytes above that. Reading it
 # from the end of the packet means a routed I-Am, which carries extra address bytes before
 # the APDU, is decoded the same way.
+#
+# A routed I-Am is logged under its own signal, bacnet_vendor_routed. It comes from a BACnet
+# router on behalf of a device behind it, so the host in that line is the router and the
+# vendor is the device's. Logging it as bacnet_vendor would name the router as a device of
+# that vendor.
 event udp_contents(u: connection, is_orig: bool, contents: string)
     {
     local n = |contents|;
@@ -176,14 +184,22 @@ event udp_contents(u: connection, is_orig: bool, contents: string)
     # forwarded frame (0x04) comes from the BBMD that relayed it, and carries the device's
     # own address in the four bytes after the BVLC header. Anything else is not an I-Am.
     local host = is_orig ? u$id$orig_h : u$id$resp_h;
+    local control_at = 5;
     if ( contents[1] == "\x04" )
         {
         if ( n < 22 )
             return;
         host = raw_bytes_to_v4_addr(contents[4:8]);
+        control_at = 11;
         }
     else if ( contents[1] != "\x0a" && contents[1] != "\x0b" )
         return;
+
+    # Bit 0x08 of the NPDU control byte says a source network field is present, which only
+    # a router adds.
+    local signal = "bacnet_vendor";
+    if ( ( bytestring_to_count(contents[control_at]) & 0x08 ) != 0 )
+        signal = "bacnet_vendor_routed";
 
     # Zeek refuses a substring search for a string that contains a NUL byte, so the
     # 0x10 0x00 0xc4 marker is found with a pattern and its middle byte checked after.
@@ -202,11 +218,11 @@ event udp_contents(u: connection, is_orig: bool, contents: string)
     if ( vendor_id in bacnet_ids )
         {
         local v = bacnet_ids[vendor_id];
-        note(host, "bacnet_vendor", cat(vendor_id), v$vendor, "",
+        note(host, signal, cat(vendor_id), v$vendor, "",
              v?$device_class_hint ? v$device_class_hint : "");
         }
     else
-        note(host, "bacnet_vendor", cat(vendor_id), "", "", "");
+        note(host, signal, cat(vendor_id), "", "", "");
     }
 
 # An agent's sysObjectID starts 1.3.6.1.4.1.<enterprise>, and so do most of the OIDs it

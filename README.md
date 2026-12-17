@@ -3,10 +3,17 @@
 35 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP, Kerberos, FTP
 and the web logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written against a
 simulated plant that attacked itself on a schedule, so the thresholds come from measured
-traffic rather than guesswork. Seven of the 35 carry a revision above 1, each one a false
-positive or a miss found on a live sensor; the comment above those rules says what happened.
+traffic rather than guesswork. Thirteen of the 35 carry a revision above 1. Seven fixed a
+false positive or a miss found on a live sensor, four fixed one found by replaying crafted
+packets, and two reworded a message; the comment above those rules says what happened.
 
-Verified with `suricata -T` on 8.0.7: 35 rules loaded, 0 failed.
+Verified with `suricata -T` on 8.0.7: 35 rules loaded, 0 failed. Then replayed:
+`tests/replay_attacks_test.py` sends crafted traffic for every rule, and all 35 fire while
+the control traffic stays silent.
+
+Needs Suricata 8.0 or later. Sids 1001070, 1001102 and 1001103 use the `ftp.reply` and
+`ftp.command` keywords, which the 7.0 keyword reference does not list. Nothing here has been
+loaded on a 7.x build.
 
 A second template, `rules/ot-device-anchored.rules.in`, adds 18 rules that need a list of
 devices instead of a list of clients, and `fingerprints/` holds a device fingerprint catalog
@@ -55,7 +62,7 @@ per run, which is what any competent tool does. Those sid numbers are left free,
 | 1001011 | Many Modbus exception replies to one client | T0846 |
 | 1001020 | Repeated failed web logins from one host | T1110 |
 | 1001021 | Web login lockout triggered | T1110 |
-| 1001022 | Successful web login from a host that never logs in | T0812 |
+| 1001022 | Successful web login from a host that never logs in | T0859 |
 | 1001023 | Login page hit by a scripting tool user agent | T1110 |
 | 1001024 | Repeated sessions to login servers from an unknown client | T1110 |
 | 1001025 | SNMP community guessing | T1110 |
@@ -74,9 +81,9 @@ per run, which is what any competent tool does. Those sid numbers are left free,
 | 1001065 | Modbus read of 100 or more registers | T0802 |
 | 1001066 | Modbus device identification to unit id 255 | T0888 |
 | 1001067 | DNP3 data-link status request | T0846 |
-| 1001068 | Kerberos pre-auth failures against one host | T1110 |
+| 1001068 | Kerberos pre-auth failures returned to one host | T1110 |
 | 1001069 | Kerberos unknown principal, repeated | T1087 |
-| 1001070 | Repeated FTP login failures against one host | T1110 |
+| 1001070 | Repeated FTP login failures returned to one host | T1110 |
 | 1001071 | Repeated 403 responses to one host | T1110 |
 
 ## Use it
@@ -135,9 +142,17 @@ sessions are already running needs `stream.midstream`. Both settings are in
 content matching sees nothing inside TLS. An earlier version used a burst threshold of 30
 sessions a minute and missed a brute force that found a weak password in 9 tries.
 
-**Routed BACnet is not covered.** BACnet/IP has no Suricata parser, so sids 1001050 to
-1001052 match fixed byte offsets in the APDU. Routed traffic with DNET or SNET set moves
-the APDU and those offsets miss it.
+**Routed BACnet commands are not covered.** BACnet/IP has no Suricata parser, so sids
+1001050 to 1001052 match fixed byte offsets in the APDU. A command sent through a BACnet
+router to a device behind it carries network address fields that move the APDU, and those
+rules skip any frame that has them. They see commands addressed to an IP device only, which
+leaves out most serial-trunk field controllers. Before rev 2 they did not skip such frames
+and read the address bytes as a command: a routed read to a device with MAC 15, 17 or 20
+alerted as a write, a communication lockout or a restart.
+
+**Who-Is comes in more than one shape.** Sid 1001006 rev 1 matched a Who-Is sent to the
+local network and missed the global broadcast, which is the form most tools send. Rev 2
+matches both.
 
 ## Device-anchored rules
 
@@ -204,6 +219,17 @@ BBMD's address, not the device's. Sid 1001114 and the generated vendor id rules 
 unicast and broadcast frames only, so they never name the relay as the device. The Zeek
 script reads the device's own address out of the forwarded frame and logs that.
 
+The same holds for an I-Am passed on by a BACnet router, which speaks for a device on a
+trunk behind it. The vendor id rules skip those, so a router is never labelled with the
+vendor of a device it fronts; the Zeek script logs them under a separate signal,
+`bacnet_vendor_routed`, with the router as the host. Sid 1001114 still fires on one from a
+router that is missing from the inventory, because the router itself is the finding.
+
+**Two anchored rules changed after a second replay.** Sid 1001106 alerted on every BACnet
+answer sent back to a client that used an ordinary high port; it now matches only the side
+that spoke first. Sids 1001100 and 1001112 were priority 1 without saying so, because their
+class is priority 1 by default; they now state 2 and 3.
+
 **Two rules correct an assumption in the first template.** Sid 1001002 lists 1911 and 4911
 as ports nothing serves, and sid 1001008 treats UDP 47818 as a probe. On a site with Niagara
 stations or with BACnet networks on ports above 47808, both alert on ordinary traffic. Take
@@ -214,6 +240,7 @@ list instead.
 exchange per rule plus controls that must stay silent, replays it through Suricata and
 compares the sids that fired with the sids expected: 22 expected, 22 fired, nothing else.
 `--vars` runs the same check with the groups rendered as variables. It needs scapy.
+`tests/replay_attacks_test.py` does the same for the first template: 35 expected, 35 fired.
 
 ## Fingerprint lookups
 
@@ -295,6 +322,7 @@ scripts/render_rules.py                substitute groups, then suricata -T
 scripts/build_fingerprint_lookups.py   catalog to lookups
 ideas/splunk-detection-ideas.csv       71 Splunk detection ideas, one per row
 tests/replay_test.py                   replay crafted packets and check which rules fire
+tests/replay_attacks_test.py           the same for the 35 client-allowlist rules
 suricata/ot-app-layer.yaml             parser and stream settings the rules depend on
 ```
 

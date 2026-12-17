@@ -37,7 +37,12 @@
 # connection. On most estates the set is small enough to alert on every new client: a few
 # dozen devices out of thousands. The honest fix is to turn Telnet off, and this rule is the
 # list of who would notice if you did.
-alert tcp any any -> {{TELNET_EXPOSED}} 23 (msg:"OT exposure: Telnet session opened to an OT device"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:policy-violation; sid:1001100; rev:1; metadata:mitre T0886;)
+#
+# A note on priority, for every rule in this file: the policy-violation class is priority 1
+# in the stock classification.config, so a rule of that class is priority 1 unless it says
+# otherwise. This one says 2. Rev 1 said nothing and was priority 1, the same as the rule
+# below that is meant to stand out from it.
+alert tcp any any -> {{TELNET_EXPOSED}} 23 (msg:"OT exposure: Telnet session opened to an OT device"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:policy-violation; priority:2; sid:1001100; rev:2; metadata:mitre T0886;)
 
 # The same connection from outside the OT address space. There is no good reason for this
 # one, so it is priority 1 and limited per source and destination pair, not per source.
@@ -67,7 +72,13 @@ alert tcp !$HOME_NET any -> {{RDP_EXPOSED}} 3389 (msg:"OT exposure: Remote Deskt
 # 0x81, function 0x0a (unicast) or 0x0b (broadcast), a plausible length, and NPDU version 1.
 # Four bytes is a thin signature. Expect an occasional match on unrelated UDP and judge the
 # rule by whether the destination port sits near 47808.
-alert udp any any -> $HOME_NET !{{BACNET_UDP_PORTS}} (msg:"OT recon: BACnet/IP frame on a UDP port this network does not use for BACnet"; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; byte_test:2,>=,6,2; byte_test:2,<=,1497,2; content:"|01|"; offset:4; depth:1; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001106; rev:1; metadata:mitre T0846;)
+#
+# flow:to_server keeps this to the side that spoke first. A client that sends from an
+# ordinary high port gets its answers back on that port, and an answer is BACnet arriving
+# on a port outside the list: rev 1 had no direction and alerted on every such reply. If
+# the sensor sees only the replies (a one-way tap), each reply opens a flow of its own and
+# this still alerts on it.
+alert udp any any -> $HOME_NET !{{BACNET_UDP_PORTS}} (msg:"OT recon: BACnet/IP frame on a UDP port this network does not use for BACnet"; flow:to_server; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; byte_test:2,>=,6,2; byte_test:2,<=,1497,2; content:"|01|"; offset:4; depth:1; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001106; rev:2; metadata:mitre T0846;)
 
 # ---------------------------------------------------------------- commands to the wrong device
 
@@ -82,6 +93,10 @@ alert modbus any any -> {{MODBUS_READONLY_DEVICES}} 502 (msg:"OT command: Modbus
 # on. A scanner trips this on its first probe of the device, long before it has swept enough
 # ports for sid 1001007 to count 40. The port groups are what was observed open, not what is
 # approved, so a port you later close should come out of the group at the same time.
+#
+# Passive-mode FTP trips these. The data connection goes to a high port the device picks
+# for that one transfer, which no port group can list. When one of these fires next to
+# sid 1001102 or 1001103 for the same pair of hosts, it is the transfer and not a scan.
 alert tcp any any -> {{DCPLANT_DEVICES}} !{{DCPLANT_TCP_PORTS}} (msg:"OT recon: connection to a DC plant controller on a port that class does not serve"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001108; rev:1; metadata:mitre T0846;)
 alert tcp any any -> {{BAS_CONTROLLERS}} !{{BAS_CONTROLLER_TCP_PORTS}} (msg:"OT recon: connection to a BAS controller on a port that class does not serve"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001109; rev:1; metadata:mitre T0846;)
 alert tcp any any -> {{UPS_PDU_DEVICES}} !{{UPS_PDU_TCP_PORTS}} (msg:"OT recon: connection to a UPS or PDU card on a port that class does not serve"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001110; rev:1; metadata:mitre T0846;)
@@ -96,8 +111,8 @@ alert tcp any any -> [$HOME_NET,!{{NIAGARA_STATIONS}}] any (msg:"OT inventory: N
 
 # Fox on 1911 is unencrypted; 4911 is the same protocol inside TLS. A station still
 # answering on 1911 is a configuration finding, not an attack, so this is one alert per
-# client per day and no priority.
-alert tcp any any -> {{NIAGARA_STATIONS}} 1911 (msg:"OT exposure: unencrypted Niagara Fox session to a station (use Fox over TLS on 4911)"; flow:established,to_server; content:"fox a "; depth:6; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001112; rev:1; metadata:mitre T0886;)
+# client per day at priority 3. Rev 1 set no priority and so took priority 1 from its class.
+alert tcp any any -> {{NIAGARA_STATIONS}} 1911 (msg:"OT exposure: unencrypted Niagara Fox session to a station (use Fox over TLS on 4911)"; flow:established,to_server; content:"fox a "; depth:6; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:3; sid:1001112; rev:2; metadata:mitre T0886;)
 
 # ---------------------------------------------------------------- devices missing from the inventory
 #
@@ -115,6 +130,8 @@ alert http [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: OT w
 # device sends. Unconfirmed request (0x10), service 0 (I-Am), then the object identifier tag.
 # Unicast and broadcast frames only (BVLC function 0x0a, 0x0b): a forwarded frame (0x04)
 # comes from the BBMD that relayed it, and would report the BBMD instead of the device.
+# An I-Am passed on by a BACnet router is left in: it comes from the router's address on
+# behalf of a device behind it, and a router missing from the inventory is still a finding.
 alert udp [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: BACnet I-Am from a host missing from the inventory"; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; content:"|10 00 c4|"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001114; rev:1; metadata:ot_signal uninventoried_device;)
 
 # A Modbus/TCP reply. The MBAP header carries protocol id 0 at bytes 2 and 3 and a length at
@@ -128,7 +145,9 @@ alert tcp [$HOME_NET,!{{OT_INVENTORY}}] 502 -> any any (msg:"OT inventory: Modbu
 # vendor's modem in a cabinet is not going to be in anyone's inventory.
 #
 # 9191 and 9443 are Sierra Wireless ACEmanager; 8291 is MikroTik Winbox. A SYN-ACK from one
-# of those ports means something is listening, which is the finding.
+# of those ports means something is listening, which is the finding. Other web applications
+# use 9191 and 9443 too, so read a hit on one of those as "look at this host", and the two
+# page rules below as the confirmation.
 alert tcp $HOME_NET [8291,9191,9443] -> any any (msg:"OT exposure: a host answers on a cellular or remote access router management port"; flags:SA,12; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:1; sid:1001116; rev:1; metadata:mitre T0822;)
 
 # The admin pages name themselves. These two read the response body, which is costly, so

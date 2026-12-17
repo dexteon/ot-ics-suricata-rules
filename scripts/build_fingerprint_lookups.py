@@ -291,9 +291,12 @@ def build_suricata(cat: dict, sidmap: dict[str, int]) -> dict[str, str]:
         "# BACnet rules read the vendor identifier out of an I-Am, the reply a device sends",
         "# to Who-Is. BACnet/IP has no Suricata parser, so they match fixed bytes: BVLC type",
         "# 0x81, an unconfirmed request carrying service 0 (I-Am), the segmentation tag 0x91,",
-        "# then the vendor id as the last element of the packet. An I-Am that was routed from",
-        "# another BACnet network carries extra address bytes before the APDU and still",
-        "# matches, because the match is anchored on the end of the packet, not the start.",
+        "# then the vendor id as the last element of the packet.",
+        "#",
+        "# An I-Am that reached this network through a BACnet router is skipped: the NPDU",
+        "# control byte has its source network bit (0x08) set, the packet comes from the",
+        "# router's address, and the vendor belongs to a device behind it. Rev 1 matched those",
+        "# and named the router as a device of that vendor.",
         "",
     ]
     for fam in cat["families"]:
@@ -317,14 +320,15 @@ def build_suricata(cat: dict, sidmap: dict[str, int]) -> dict[str, str]:
         meta = f"ot_bacnet_vendor_id {vid}" + (f", ot_device_class {hint}" if hint else "")
         # BVLC function 0x0a (unicast) or 0x0b (broadcast) only. A forwarded frame (0x04)
         # arrives from the BBMD that relayed it, so its source address is not the device
-        # and the rule would name the wrong host.
+        # and the rule would name the wrong host. The same goes for a frame a BACnet
+        # router passed on, which is what the test on byte 5 (source network bit) drops.
         lines.append(
             f'alert udp $HOME_NET any -> any any (msg:"{msg}"; content:"|81|"; depth:1; '
-            f'byte_test:1,>=,10,1; byte_test:1,<=,11,1; '
+            f'byte_test:1,>=,10,1; byte_test:1,<=,11,1; byte_test:1,!&,8,5; '
             f'content:"|10 00 c4|"; content:"|91|"; distance:4; content:"|{tail}|"; '
             f'distance:1; within:{width}; isdataat:!1,relative; '
             f'threshold:type limit, track by_src, count 1, seconds 86400; '
-            f'classtype:not-suspicious; priority:4; sid:{sid}; rev:1; metadata:{meta};)')
+            f'classtype:not-suspicious; priority:4; sid:{sid}; rev:2; metadata:{meta};)')
     files["ot-fingerprints.rules"] = "\n".join(lines) + "\n"
 
     groups = [

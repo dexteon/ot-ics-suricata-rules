@@ -43,10 +43,15 @@ alert tcp !{{HIGH_SESSION_SOURCES}} any -> $HOME_NET any (msg:"OT recon: 40 new 
 alert udp any any -> $HOME_NET 47818 (msg:"OT recon: UDP probe to the alternate BACnet port 47818"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001008; rev:1; metadata:mitre T0846;)
 
 # Baseline breaks: a host that is not a known client opens the protocol.
+#
+# The Who-Is rule (1001006) looks for the unconfirmed request header and service 8 anywhere
+# from byte 6 to byte 11. A Who-Is sent to the local network has them at byte 6. The more
+# common global broadcast carries six bytes of destination network first, which puts them
+# at byte 10: rev 1 looked at byte 6 only and missed that form.
 alert tcp !{{MODBUS_CLIENTS}} any -> $HOME_NET 502 (msg:"OT baseline: Modbus/TCP connection from a host that is not a known Modbus client"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001003; rev:1; metadata:mitre T0846;)
 alert tcp !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT baseline: DNP3 connection from a host that is not a known master"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001004; rev:1; metadata:mitre T0846;)
 alert udp !{{SNMP_MANAGERS}} any -> $HOME_NET 161 (msg:"OT baseline: SNMP request from a host that is not a known manager"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001005; rev:1; metadata:mitre T0846;)
-alert udp !{{BACNET_CLIENTS}} any -> $HOME_NET 47808 (msg:"OT baseline: BACnet Who-Is from a host that is not a known BACnet client"; content:"|81|"; depth:1; content:"|10 08|"; offset:6; depth:2; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001006; rev:1; metadata:mitre T0846;)
+alert udp !{{BACNET_CLIENTS}} any -> $HOME_NET 47808 (msg:"OT baseline: BACnet Who-Is from a host that is not a known BACnet client"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; content:"|10 08|"; offset:6; depth:6; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001006; rev:2; metadata:mitre T0846;)
 
 # Modbus device identification (function 43, MEI 14): fingerprinting. Normal pollers do not use it.
 alert modbus any any -> $HOME_NET 502 (msg:"OT recon: Modbus read device identification (FC 43)"; modbus: function 43; threshold:type limit, track by_src, count 1, seconds 60; classtype:attempted-recon; sid:1001010; rev:1; metadata:mitre T0888;)
@@ -60,10 +65,11 @@ alert tcp $HOME_NET 502 -> any any (msg:"OT recon: many Modbus exception replies
 # fields only. They assume a web app that answers 401 on a failed login, 429 on a locked out
 # source, and sets a session cookie on success. Rename the cookie in sid 1001022 to match
 # yours. Suricata moves Set-Cookie out of http.header into http.cookie, so the cookie is
-# matched there: rev 2 of that rule matched http.header and never fired.
+# matched there: rev 2 of that rule matched http.header and never fired. Rev 4 changed only
+# its technique label, from default credentials (T0812) to valid accounts (T0859).
 alert http $HOME_NET any -> any any (msg:"OT creds: repeated failed web logins from one host (password guessing)"; flow:established,to_client; http.stat_code; content:"401"; threshold:type threshold, track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1001020; rev:2; metadata:mitre T1110;)
 alert http $HOME_NET any -> any any (msg:"OT creds: web login lockout triggered"; flow:established,to_client; http.stat_code; content:"429"; threshold:type limit, track by_dst, count 1, seconds 300; classtype:attempted-user; sid:1001021; rev:2; metadata:mitre T1110;)
-alert http $HOME_NET any -> !{{WEB_LOGIN_CLIENTS}} any (msg:"OT creds: successful web login from a host that never logs in here"; flow:established,to_client; http.stat_code; content:"302"; http.cookie; content:"bms_session="; classtype:successful-user; priority:1; sid:1001022; rev:3; metadata:mitre T0812;)
+alert http $HOME_NET any -> !{{WEB_LOGIN_CLIENTS}} any (msg:"OT creds: successful web login from a host that never logs in here"; flow:established,to_client; http.stat_code; content:"302"; http.cookie; content:"bms_session="; classtype:successful-user; priority:1; sid:1001022; rev:4; metadata:mitre T0859;)
 alert http any any -> $HOME_NET any (msg:"OT creds: login page hit by a scripting tool user agent"; flow:established,to_server; http.uri; content:"/login"; startswith; http.user_agent; pcre:"/python-requests|hydra|curl\/|nmap|go-http-client|wget/i"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-user; sid:1001023; rev:1; metadata:mitre T1110;)
 
 # HTTPS logins are encrypted, so content rules see nothing. A burst threshold of 30 sessions a
@@ -86,7 +92,9 @@ alert http $HOME_NET any -> any any (msg:"OT creds: repeated 403 responses to on
 # These four track by_dst, not by_src, for the same reason sid 1001020 does: the alert fires on
 # the packet carrying the failure, which travels from the server to the host doing the
 # guessing, so the guessing host is the destination. Tracking by_src here would count the KDC
-# or the FTP server instead and the threshold would never mean anything.
+# or the FTP server instead and the threshold would never mean anything. Rev 2 of 1001068
+# and 1001070 reworded their messages to match: they said "against one host", which reads as
+# the victim, and the host they count is the one guessing.
 #
 # Kerberos is the best failed logon signal on a plant with Windows HMIs and engineering
 # stations, and it needs no configuration: the krb5 parser is on by default, unlike modbus and
@@ -97,7 +105,7 @@ alert http $HOME_NET any -> any any (msg:"OT creds: repeated 403 responses to on
 # Expect one standing false positive on each: a service account with a stale password after a
 # rotation produces a steady drip of code 24 from one host forever, and a locked workstation
 # retrying a cached credential does the same. Find it once, then suppress that host.
-alert krb5 any any -> any any (msg:"OT creds: Kerberos pre-auth failures against one host (password spraying)"; krb5_err_code:24; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-user; sid:1001068; rev:1; metadata:mitre T1110;)
+alert krb5 any any -> any any (msg:"OT creds: Kerberos pre-auth failures returned to one host (password spraying)"; krb5_err_code:24; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-user; sid:1001068; rev:2; metadata:mitre T1110;)
 alert krb5 any any -> any any (msg:"OT creds: Kerberos unknown principal, repeated (user enumeration)"; krb5_err_code:6; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001069; rev:1; metadata:mitre T1087;)
 
 # FTP is still common in OT for recipe and firmware transfer and it fails in cleartext. The
@@ -105,7 +113,7 @@ alert krb5 any any -> any any (msg:"OT creds: Kerberos unknown principal, repeat
 # vsftpd answers "Login incorrect", others word it differently. Per the ftp.reply
 # documentation the completion code is not part of the buffer, so 530 is not matched here.
 # A transfer script holding a wrong password retries on a timer and will trip this every cycle.
-alert ftp any any -> any any (msg:"OT creds: repeated FTP login failures against one host"; ftp.reply; content:"Login incorrect"; nocase; threshold:type threshold, track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1001070; rev:1; metadata:mitre T1110;)
+alert ftp any any -> any any (msg:"OT creds: repeated FTP login failures returned to one host"; ftp.reply; content:"Login incorrect"; nocase; threshold:type threshold, track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1001070; rev:2; metadata:mitre T1110;)
 
 # SSH, RDP and OPC UA failures are deliberately absent. Their credential exchange happens after
 # encryption begins, so there is nothing on the wire to match: session counting, the way sid
@@ -125,11 +133,21 @@ alert dnp3 !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT command: DNP3 direc
 alert dnp3 any any -> $HOME_NET 20000 (msg:"OT command: DNP3 disable unsolicited responses"; dnp3_func:21; classtype:attempted-dos; sid:1001043; rev:1; metadata:mitre T0815;)
 
 # BACnet/IP has no Suricata parser. These match BVLC (0x81), NPDU version 1 with no routing
-# fields, a confirmed request APDU (type 0) and the service choice byte. Routed BACnet with
-# DNET or SNET set moves the APDU, so these offsets miss it.
-alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet WriteProperty"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,<,16,6; byte_test:1,=,15,9; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001050; rev:1; metadata:mitre T0836;)
-alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet DeviceCommunicationControl"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,<,16,6; byte_test:1,=,17,9; classtype:attempted-dos; priority:1; sid:1001051; rev:1; metadata:mitre T0814;)
-alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet ReinitializeDevice"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,<,16,6; byte_test:1,=,20,9; classtype:attempted-dos; priority:1; sid:1001052; rev:1; metadata:mitre T0816;)
+# fields, a confirmed request APDU (type 0) and the service choice byte.
+#
+# The test on byte 5 is what "no routing fields" means: the NPDU control byte must have the
+# destination network (0x20), source network (0x08) and network message (0x80) bits clear.
+# Rev 1 left that test out. In a routed frame the bytes these rules read as the APDU are the
+# destination network and the device's MAC address. In the replay an ordinary read sent to
+# a device with MAC 15, 17 or 20 behind a router alerted as a write, a communication
+# lockout or a restart.
+#
+# What that leaves out: a command routed to a device behind a BACnet router, which is how
+# most serial-trunk field controllers are reached. These three see commands addressed to an
+# IP device only.
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet WriteProperty"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; byte_test:1,<,16,6; byte_test:1,=,15,9; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001050; rev:2; metadata:mitre T0836;)
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet DeviceCommunicationControl"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; byte_test:1,<,16,6; byte_test:1,=,17,9; classtype:attempted-dos; priority:1; sid:1001051; rev:2; metadata:mitre T0814;)
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet ReinitializeDevice"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; byte_test:1,<,16,6; byte_test:1,=,20,9; classtype:attempted-dos; priority:1; sid:1001052; rev:2; metadata:mitre T0816;)
 
 # ---------------------------------------------------------------- recon tool fingerprints
 # Written from a real scanner's own traffic. Tool signatures are easy to evade and are the
@@ -154,5 +172,7 @@ alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus read of 100 or more re
 alert tcp any any -> $HOME_NET 502 (msg:"OT recon: Modbus device-identification request to unit id 255"; flow:established,to_server; dsize:11; byte_test:1,=,255,6; byte_test:1,=,43,7; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001066; rev:1; metadata:mitre T0888;)
 
 # DNP3 link status request (link function 9, control byte 0xC9). Masters normally poll with
-# 0xC4, unconfirmed user data.
+# 0xC4, unconfirmed user data. A master with link keep-alives switched on sends this same
+# request on a timer when the line is idle, and will trip this every two minutes: suppress
+# that master by source and keep the rule for everyone else.
 alert tcp any any -> $HOME_NET 20000 (msg:"OT recon: DNP3 data-link status request (outstation discovery)"; flow:established,to_server; content:"|05 64|"; depth:2; content:"|c9|"; offset:3; depth:1; threshold:type limit, track by_src, count 1, seconds 120; classtype:attempted-recon; sid:1001067; rev:1; metadata:mitre T0846;)
