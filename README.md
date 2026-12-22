@@ -323,10 +323,23 @@ the baseline or lookup it needs, an ATT&CK technique where one fits, and a prior
 | Inventory and identity | 8 | port outside the device class, identity drift |
 | Correlation | 2 | several ideas firing on one host in a day |
 
-These are ideas, not finished searches. The endpoint rows name CrowdStrike FDR events and
-fields (`NetworkConnectIP4`, `ProcessRollup2`, `UserLogon`); your add-on may rename some of
-them, for example with a `_decimal` suffix, so check each against your own index before
-you build on it. None of them has been run against live data.
+These are ideas, not finished searches, and none of them has been run against live data.
+
+The CrowdStrike FDR event and field names and the ATT&CK ids were checked against public
+sources on 2026-12-22 (ATT&CK v20.1). The `name_check` column says what was fixed and what
+is still unverified. "Verified" means the name was found in a published source, not that the
+search works. Field names are the raw FDR ones. Falcon console Event Search shows some
+numeric fields with a `_decimal` suffix (`LogonType_decimal`), so check your own index.
+`ComputerName` is missing from network, logon and volume events: join it on `aid`. The Splunk
+add-on for FDR names that lookup output `aid_computer_name`. Windows event IDs and Zeek or
+Suricata field names were not part of the check.
+
+Sources:
+
+- [MITRE ATT&CK STIX data](https://github.com/mitre-attack/attack-stix-data)
+- [Elastic CrowdStrike integration, raw FDR sample events](https://github.com/elastic/integrations/tree/main/packages/crowdstrike/data_stream/fdr/_dev)
+- [reach-fdr, FDR event and field catalogue](https://github.com/elegint-dev/reach-fdr)
+- [CrowdStrike logscale-community-content](https://github.com/CrowdStrike/logscale-community-content)
 
 ## Layout
 
