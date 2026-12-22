@@ -124,7 +124,7 @@ alert tcp any any -> {{NIAGARA_STATIONS}} 1911 (msg:"OT exposure: unencrypted Ni
 # An embedded or building-automation web server. The alternation is the Server header
 # strings from fingerprints/ot-device-fingerprints.yaml; scripts/build_fingerprint_lookups.py
 # --check fails if a catalog entry is missing from it.
-alert http [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: OT web server banner from a host missing from the inventory"; flow:established,to_client; http.server; pcre:"/Niagara Web Server|Allegro-Software-RomPager|GoAhead-Webs|Embedthis-http|Boa\/0\.9|ABB Mia/i"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001113; rev:1; metadata:ot_signal uninventoried_device;)
+alert http [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: OT web server banner from a host missing from the inventory"; flow:established,to_client; http.server; pcre:"/Niagara Web Server|Allegro-Software-RomPager|GoAhead-Webs|Embedthis-http|Boa\/0\.9|ABB Mia/i"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:2; sid:1001113; rev:2; metadata:ot_signal uninventoried_device;)
 
 # A BACnet I-Am: the answer a device gives to Who-Is, and the one frame only a real BACnet
 # device sends. Unconfirmed request (0x10), service 0 (I-Am), then the object identifier tag.
@@ -132,11 +132,11 @@ alert http [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: OT w
 # comes from the BBMD that relayed it, and would report the BBMD instead of the device.
 # An I-Am passed on by a BACnet router is left in: it comes from the router's address on
 # behalf of a device behind it, and a router missing from the inventory is still a finding.
-alert udp [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: BACnet I-Am from a host missing from the inventory"; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; content:"|10 00 c4|"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001114; rev:1; metadata:ot_signal uninventoried_device;)
+alert udp [$HOME_NET,!{{OT_INVENTORY}}] any -> any any (msg:"OT inventory: BACnet I-Am from a host missing from the inventory"; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; content:"|10 00 c4|"; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:2; sid:1001114; rev:2; metadata:ot_signal uninventoried_device;)
 
 # A Modbus/TCP reply. The MBAP header carries protocol id 0 at bytes 2 and 3 and a length at
 # bytes 4 and 5 that is never more than 254, so byte 4 is always 0.
-alert tcp [$HOME_NET,!{{OT_INVENTORY}}] 502 -> any any (msg:"OT inventory: Modbus/TCP reply from a host missing from the inventory"; flow:established,to_client; content:"|00 00 00|"; offset:2; depth:3; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; sid:1001115; rev:1; metadata:ot_signal uninventoried_device;)
+alert tcp [$HOME_NET,!{{OT_INVENTORY}}] 502 -> any any (msg:"OT inventory: Modbus/TCP reply from a host missing from the inventory"; flow:established,to_client; content:"|00 00 00|"; offset:2; depth:3; threshold:type limit, track by_src, count 1, seconds 86400; classtype:policy-violation; priority:2; sid:1001115; rev:2; metadata:ot_signal uninventoried_device;)
 
 # ---------------------------------------------------------------- ways out that skip the firewall
 

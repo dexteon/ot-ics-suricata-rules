@@ -249,7 +249,10 @@ router that is missing from the inventory, because the router itself is the find
 **Two anchored rules changed after a second replay.** Sid 1001106 alerted on every BACnet
 answer sent back to a client that used an ordinary high port; it now matches only the side
 that spoke first. Sids 1001100 and 1001112 were priority 1 without saying so, because their
-class is priority 1 by default; they now state 2 and 3.
+class is priority 1 by default; they now state 2 and 3. The three inventory rules, sids
+1001113 to 1001115, state priority 2 for the same reason: on the first day they mostly find
+devices the inventory missed. Sid 1001103 (a file download from an OT device over FTP) stays
+at priority 1.
 
 **Two rules correct an assumption in the first template.** Sid 1001002 lists 1911 and 4911
 as ports nothing serves, and sid 1001008 treats UDP 47818 as a probe. On a site with Niagara
