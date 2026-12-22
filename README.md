@@ -329,9 +329,11 @@ The CrowdStrike FDR event and field names and the ATT&CK ids were checked agains
 sources on 2026-12-22 (ATT&CK v20.1). The `name_check` column says what was fixed and what
 is still unverified. "Verified" means the name was found in a published source, not that the
 search works. Field names are the raw FDR ones. Falcon console Event Search shows some
-numeric fields with a `_decimal` suffix (`LogonType_decimal`), so check your own index.
-`ComputerName` is missing from network, logon and volume events: join it on `aid`. The Splunk
-add-on for FDR names that lookup output `aid_computer_name`. Windows event IDs and Zeek or
+numeric fields with a `_decimal` suffix (`LogonType_decimal`). Whether the Splunk add-on for
+FDR does the same was not confirmed, so check your own index. The public sample events carry
+no `ComputerName` on network, logon or volume events: join it on `aid` (the add-on catalogue
+names that lookup output `aid_computer_name`). `ImageFileName` is a full path, so match its
+last segment. Windows event IDs and Zeek or
 Suricata field names were not part of the check.
 
 Sources:
