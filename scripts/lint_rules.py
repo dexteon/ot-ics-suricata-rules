@@ -9,7 +9,8 @@ Checks, per rule file:
   * no sid is used twice in one file, or across the files given in one run
   * sid is inside 1001000 to 1001999
   * no literal IPv4 address outside the three documentation ranges
-    (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24); groups come from {{PLACEHOLDERS}}
+    (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and the limited broadcast address
+    255.255.255.255, which names no host; groups come from {{PLACEHOLDERS}}
 
 Every text file in the repo that ships (rules, scripts, tests, README, YAML, workflow) is also
 checked for em and en dashes.
@@ -27,7 +28,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 SID_MIN, SID_MAX = 1001000, 1001999
-DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
+DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
+                                              "255.255.255.255/32")]
 REQUIRED = ("sid", "rev", "msg", "classtype")
 ACTIONS = ("alert", "drop", "reject", "pass", "config")
 # Built from code points so this file does not contain the characters it forbids.

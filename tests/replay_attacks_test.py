@@ -184,6 +184,8 @@ def build():
 
     rt.udp(ROGUE, TARGET, 47818, b"\x81\x0b\x00\x08\x01\x00\x10\x08")
     expected.add(1001008)
+    rt.udp("10.10.71.8", "255.255.255.255", 47818, b"\x81\x0b\x00\x08\x01\x00\x10\x08")
+    must_fire(1001008, "10.10.71.8", "a probe sent to the limited broadcast address")
 
     # Baseline breaks, each with the known client as the control.
     rt.syn(ROGUE, PLC, 502)
@@ -207,6 +209,17 @@ def build():
         must_fire(1001006, unknown, f"a Who-Is sent as a {shape}")
     rt.udp(BAC_CLIENT, "10.10.255.255", 47808, bytes.fromhex("810b000c0120ffff00ff" "1008"))
     must_not(1001006, BAC_CLIENT, "a known BACnet client")
+    # The same two shapes sent to 255.255.255.255, an address that is in no HOME_NET.
+    rt.udp("10.10.71.1", "255.255.255.255", 47808, bytes.fromhex("810b00080100" "1008"))
+    must_fire(1001006, "10.10.71.1", "a local Who-Is to the limited broadcast address")
+    rt.udp("10.10.71.2", "255.255.255.255", 47808, bytes.fromhex("810b000c0120ffff00ff" "1008"))
+    must_fire(1001006, "10.10.71.2", "a global Who-Is to the limited broadcast address")
+    # Near misses with 10 08 inside the old six-byte window: a ReadProperty routed to
+    # network 4104 (0x1008), and a request with invoke id 16 and service 8.
+    rt.udp("10.10.71.3", BAS, 47808, bytes.fromhex("810a0016" "012410080105ff" "0005010c" "0c020000011975"))
+    must_not(1001006, "10.10.71.3", "a ReadProperty routed to network 4104")
+    rt.udp("10.10.71.4", BAS, 47808, bytes.fromhex("810a0011" "0104" "00051008" "0c020000011975"))
+    must_not(1001006, "10.10.71.4", "a confirmed request with invoke id 16 and service 8")
 
     # 1001010: read device identification, to unit 1 so the unit-255 rule stays out of it.
     rt.session(CLIENT_RW, PLC, 502, [("c", modbus(1, 1, bytes.fromhex("2b0e0100")))])

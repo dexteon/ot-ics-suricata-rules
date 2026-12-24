@@ -78,7 +78,10 @@ alert tcp !$HOME_NET any -> {{RDP_EXPOSED}} 3389 (msg:"OT exposure: Remote Deskt
 # on a port outside the list: rev 1 had no direction and alerted on every such reply. If
 # the sensor sees only the replies (a one-way tap), each reply opens a flow of its own and
 # this still alerts on it.
-alert udp any any -> $HOME_NET !{{BACNET_UDP_PORTS}} (msg:"OT recon: BACnet/IP frame on a UDP port this network does not use for BACnet"; flow:to_server; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; byte_test:2,>=,6,2; byte_test:2,<=,1497,2; content:"|01|"; offset:4; depth:1; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001106; rev:2; metadata:mitre T0846;)
+#
+# Rev 3 lists 255.255.255.255 as a destination: a sweep that broadcasts there is sending to
+# an address no HOME_NET contains, and rev 2 never saw it.
+alert udp any any -> [$HOME_NET,255.255.255.255] !{{BACNET_UDP_PORTS}} (msg:"OT recon: BACnet/IP frame on a UDP port this network does not use for BACnet"; flow:to_server; content:"|81|"; depth:1; byte_test:1,>=,10,1; byte_test:1,<=,11,1; byte_test:2,>=,6,2; byte_test:2,<=,1497,2; content:"|01|"; offset:4; depth:1; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001106; rev:3; metadata:mitre T0846;)
 
 # ---------------------------------------------------------------- commands to the wrong device
 

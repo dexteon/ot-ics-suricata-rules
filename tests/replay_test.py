@@ -121,6 +121,12 @@ READ_PROPERTY_ACK = bytes.fromhex("810a0014" "0100" "30010c" "0c0200000119753e21
 expected: set[int] = set()
 forbidden: set[int] = set()
 silent_sources: set[str] = set()
+# (sid, source or destination address, why). A control that must stay silent, or an exchange that
+# must alert, even when the same sid fires somewhere else in the capture. Each one uses an
+# address nothing else uses: a source that has already tripped a "limit" threshold is quiet
+# whatever the rule says, so a control sent from it proves nothing.
+must_not: list[tuple[int, str, str]] = []
+must_fire: list[tuple[int, str, str]] = []
 
 
 def build(sids: dict[str, int]):
@@ -148,7 +154,10 @@ def build(sids: dict[str, int]):
     # --- BACnet on the wrong port, and on a right one as the control
     udp(CLIENT, "10.10.50.10", 47819, WHO_IS)
     expected.add(1001106)
-    udp(CLIENT, "10.10.50.10", 47808, WHO_IS)
+    udp("10.10.21.1", "10.10.50.10", 47808, WHO_IS)
+    must_not.append((1001106, "10.10.21.1", "BACnet on a port in the list"))
+    udp("10.10.21.2", "255.255.255.255", 47819, WHO_IS)
+    must_fire.append((1001106, "10.10.21.2", "a sweep sent to the limited broadcast address"))
     # Control: a client that sends from an ordinary high port gets its answer back on that
     # port. The answer is BACnet on a port outside the list, and it is not a probe.
     high = sport()
@@ -296,17 +305,22 @@ def main() -> int:
 
     fired: dict[int, str] = {}
     noisy: list[str] = []
+    seen: set[tuple[int, str]] = set()
     with open(logs / "eve.json", "r", encoding="utf-8") as fh:
         for line in fh:
             event = json.loads(line)
             if event.get("event_type") == "alert":
                 fired[event["alert"]["signature_id"]] = event["alert"]["signature"]
+                for side in ("src_ip", "dest_ip"):
+                    seen.add((event["alert"]["signature_id"], event.get(side, "")))
                 if event.get("src_ip") in silent_sources:
                     noisy.append(f'{event["src_ip"]} sid {event["alert"]["signature_id"]}')
 
     missing = sorted(expected - set(fired))
     extra = sorted(set(fired) - expected)
     wrong = sorted(forbidden & set(fired)) + noisy
+    wrong += [f"{sid} at {address}: {why}" for sid, address, why in must_not if (sid, address) in seen]
+    missing += [f"{sid} at {address}: {why}" for sid, address, why in must_fire if (sid, address) not in seen]
     print(f"[replay] {len(packets)} packets, {len(expected)} sids expected, {len(fired)} fired")
     for sid in sorted(fired):
         print(f"  fired {sid}  {fired[sid]}")

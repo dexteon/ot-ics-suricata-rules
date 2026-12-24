@@ -39,19 +39,26 @@ alert tcp any any -> $HOME_NET [102,503,504,1911,2181,2404,4840,4911,9600,44818]
 # minutes, so those hosts are excluded as sources.
 alert tcp !{{HIGH_SESSION_SOURCES}} any -> $HOME_NET any (msg:"OT recon: 40 new TCP connection attempts from one host in a minute (sweep)"; flow:to_server; flags:S,12; threshold:type threshold, track by_src, count 40, seconds 60; classtype:attempted-recon; sid:1001007; rev:2; metadata:mitre T0846;)
 
-# UDP probes to the alternate BACnet port. Nothing normally listens there.
-alert udp any any -> $HOME_NET 47818 (msg:"OT recon: UDP probe to the alternate BACnet port 47818"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001008; rev:1; metadata:mitre T0846;)
+# UDP probes to the alternate BACnet port. Nothing normally listens there. Rev 2 added the
+# limited broadcast address, which is in no HOME_NET (see the Who-Is rule below).
+alert udp any any -> [$HOME_NET,255.255.255.255] 47818 (msg:"OT recon: UDP probe to the alternate BACnet port 47818"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001008; rev:2; metadata:mitre T0846;)
 
 # Baseline breaks: a host that is not a known client opens the protocol.
 #
-# The Who-Is rule (1001006) looks for the unconfirmed request header and service 8 anywhere
-# from byte 6 to byte 11. A Who-Is sent to the local network has them at byte 6. The more
-# common global broadcast carries six bytes of destination network first, which puts them
-# at byte 10: rev 1 looked at byte 6 only and missed that form.
+# The Who-Is rule (1001006) looks for the unconfirmed request header (0x10) and service 8.
+# A Who-Is sent to the local network has them at byte 6. The more common global broadcast
+# carries a destination network, a zero address length and a hop count first, which puts
+# them at byte 10: rev 1 looked at byte 6 only and missed that form.
+#
+# Rev 3 made two changes. It lists 255.255.255.255 as a destination, because a tool that
+# broadcasts there is sending to an address no HOME_NET contains, and rev 2 never saw it.
+# And it ties each position to the NPDU control byte. Rev 2 took the two bytes anywhere
+# from 6 to 11, so an ordinary read routed to network 4104 (0x1008) alerted as a Who-Is.
+# A Who-Is that carries a source network, which a BACnet router adds, is not matched.
 alert tcp !{{MODBUS_CLIENTS}} any -> $HOME_NET 502 (msg:"OT baseline: Modbus/TCP connection from a host that is not a known Modbus client"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001003; rev:1; metadata:mitre T0846;)
 alert tcp !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT baseline: DNP3 connection from a host that is not a known master"; flow:to_server; flags:S,12; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001004; rev:1; metadata:mitre T0846;)
 alert udp !{{SNMP_MANAGERS}} any -> $HOME_NET 161 (msg:"OT baseline: SNMP request from a host that is not a known manager"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001005; rev:1; metadata:mitre T0846;)
-alert udp !{{BACNET_CLIENTS}} any -> $HOME_NET 47808 (msg:"OT baseline: BACnet Who-Is from a host that is not a known BACnet client"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; content:"|10 08|"; offset:6; depth:6; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001006; rev:2; metadata:mitre T0846;)
+alert udp !{{BACNET_CLIENTS}} any -> [$HOME_NET,255.255.255.255] 47808 (msg:"OT baseline: BACnet Who-Is from a host that is not a known BACnet client"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; content:"|10 08|"; offset:6; depth:6; pcre:"/^.{5}(?:[\x00-\x07]|[\x20-\x27]..\x00.)\x10\x08/s"; threshold:type limit, track by_src, count 1, seconds 300; classtype:attempted-recon; sid:1001006; rev:3; metadata:mitre T0846;)
 
 # Modbus device identification (function 43, MEI 14): fingerprinting. Normal pollers do not use it.
 alert modbus any any -> $HOME_NET 502 (msg:"OT recon: Modbus read device identification (FC 43)"; modbus: function 43; threshold:type limit, track by_src, count 1, seconds 60; classtype:attempted-recon; sid:1001010; rev:1; metadata:mitre T0888;)

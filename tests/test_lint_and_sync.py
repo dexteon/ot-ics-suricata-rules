@@ -68,6 +68,10 @@ class LintTests(unittest.TestCase):
         ok = lint.lint_rule_text(rule(1001004, 1).replace("any any ->", "198.51.100.7 any ->"))
         self.assertEqual(ok, [])
 
+    def test_limited_broadcast_allowed_but_not_its_neighbours(self):
+        self.assertEqual(lint.bad_addresses("-> [$HOME_NET,255.255.255.255] 47808"), [])
+        self.assertEqual(len(lint.bad_addresses("-> 255.255.255.254 47808")), 1)
+
     def test_ip_in_comment_flagged(self):
         out = lint.lint_rule_text("# the host at 172.16.0.9 is noisy\n" + GOOD)
         self.assertTrue(any("172.16.0.9" in p for p in out), out)
