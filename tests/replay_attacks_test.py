@@ -194,10 +194,24 @@ def build():
     must_not(1001003, CLIENT_RO, "a known Modbus client")
     rt.syn(ROGUE, OUTSTATION, 20000)
     expected.add(1001004)
+    must_not(1001004, MASTER, "the known DNP3 master, which opens several sessions below")
     snmp_get(ROGUE, PLC, "public")
     expected.add(1001005)
     snmp_get(MANAGER, PLC2, "public")
     must_not(1001005, MANAGER, "a known SNMP manager")
+
+    # One short of each count. Every address here is used for this and nothing else.
+    for port in range(3000, 3029):
+        rst(TARGET, port, "10.10.71.11", rt.sport())
+    must_not(1001001, "10.10.71.11", "29 resets, one short of the count")
+    for port in range(2000, 2039):
+        rt.syn("10.10.71.12", TARGET, port)
+    must_not(1001007, "10.10.71.12", "39 connection attempts, one short of the count")
+    for _ in range(4):
+        rt.syn("10.10.71.13", LOGIN_SERVER, 443)
+        snmp_get("10.10.71.14", PLC, "private")
+    must_not(1001024, "10.10.71.13", "four login sessions, one short of the count")
+    must_not(1001025, "10.10.71.14", "four bad communities, one short of the count")
 
     # 1001006: Who-Is in its three usual shapes, each from its own unknown host.
     rt.udp("10.10.70.61", "10.10.255.255", 47808, bytes.fromhex("810b00080100" "1008"))              # local broadcast
@@ -241,6 +255,8 @@ def build():
     fail = [("c", http_req(b"/login", method=b"POST")), ("s", http_resp(b"401 Unauthorized"))]
     rt.session(ROGUE, LOGIN_SERVER, 80, fail * 5)
     expected.add(1001020)
+    rt.session("10.10.71.21", LOGIN_SERVER, 80, fail * 4)
+    must_not(1001020, "10.10.71.21", "four failed logins, one short of the count")
     rt.session(ROGUE, LOGIN_SERVER, 80, [("c", http_req(b"/login", method=b"POST")),
                                          ("s", http_resp(b"429 Too Many Requests"))])
     expected.add(1001021)
@@ -249,6 +265,14 @@ def build():
     expected.add(1001022)
     rt.session(LOGIN_CLIENT, LOGIN_SERVER, 80, [("c", http_req(b"/login", method=b"POST")), ("s", success)])
     must_not(1001022, LOGIN_CLIENT, "a host that normally logs in")
+    rt.session("10.10.71.22", LOGIN_SERVER, 80, [
+        ("c", http_req(b"/login", method=b"POST")), ("s", http_resp(b"302 Found", b"Location: /login\r\n"))])
+    must_not(1001022, "10.10.71.22", "a redirect that sets no session cookie")
+    rt.session("10.10.71.23", LOGIN_SERVER, 80, [("c", http_req(b"/login")), ("s", http_resp(b"200 OK"))])
+    must_not(1001023, "10.10.71.23", "a browser on the login page")
+    rt.session("10.10.71.24", LOGIN_SERVER, 80, [
+        ("c", http_req(b"/status", agent=b"curl/8.0")), ("s", http_resp(b"200 OK"))])
+    must_not(1001023, "10.10.71.24", "a scripting tool on another page")
     rt.session(ROGUE, LOGIN_SERVER, 80, [("c", http_req(b"/login", agent=b"python-requests/2.31.0")),
                                          ("s", http_resp(b"200 OK"))])
     expected.add(1001023)
@@ -273,12 +297,17 @@ def build():
     forbid = [("c", http_req(b"/admin")), ("s", http_resp(b"403 Forbidden"))]
     rt.session("10.10.70.71", LOGIN_SERVER, 80, forbid * 10)
     expected.add(1001071)
+    rt.session("10.10.71.71", LOGIN_SERVER, 80, forbid * 9)
+    must_not(1001071, "10.10.71.71", "nine 403 responses, one short of the count")
 
     # Kerberos errors travel from the KDC to the host doing the guessing.
     krb_failures("10.10.70.73", 24)
     expected.add(1001068)
     krb_failures("10.10.70.74", 6)
     expected.add(1001069)
+    for sid, address, code in ((1001068, "10.10.71.68", 24), (1001069, "10.10.71.69", 6)):
+        krb_failures(address, code, times=9)
+        must_not(sid, address, "nine Kerberos errors, one short of the count")
     krb_failures("10.10.70.79", 25)        # pre-auth required: the ordinary first answer
     must_not(1001068, "10.10.70.79", "the ordinary pre-auth required answer")
     must_not(1001069, "10.10.70.79", "the ordinary pre-auth required answer")
@@ -309,9 +338,20 @@ def build():
     rt.session(CLIENT_RW, PLC, 502, [("c", modbus(2, 1, bytes.fromhex("0800001234")))])
     expected.add(1001031)
 
+    rt.session("10.10.71.30", PLC2, 502, [("c", modbus(1, 1, bytes.fromhex("0300000001")))])
+    for sid in (1001010, 1001030, 1001031, 1001066):
+        must_not(sid, "10.10.71.30", "an ordinary read of one register")
+    rt.session("10.10.71.31", PLC2, 502, [("c", modbus(1, 1, bytes.fromhex("2b0e0100")))])
+    must_not(1001066, "10.10.71.31", "a device identification request to unit 1")
+    rt.session("10.10.71.32", PLC2, 502, [("c", modbus(1, 1, bytes.fromhex("0400000063")))])
+    must_not(1001065, "10.10.71.32", "a read of 99 registers, one short of the limit")
+
     crob = bytes.fromhex("0c0128010000000301e80300000000000000")
     rt.session(MASTER, OUTSTATION, 20000, [("c", dnp3_request(13))])
     expected.add(1001040)
+    rt.session("10.10.71.40", "10.10.70.42", 20000, [("c", dnp3_request(1, bytes.fromhex("3c0206")))])
+    for sid in (1001040, 1001041, 1001042, 1001043, 1001044, 1001045, 1001046, 1001067):
+        must_not(sid, "10.10.71.40", "a DNP3 class 0 read")
     rt.session(MASTER, OUTSTATION, 20000, [("c", dnp3_request(14))])
     expected.add(1001041)
     rt.session(ROGUE, OUTSTATION, 20000, [("c", dnp3_request(5, crob))])
@@ -341,6 +381,9 @@ def build():
     expected.add(1001051)
     rt.udp(BAC_CLIENT, BAS, 47808, confirmed(20))
     expected.add(1001052)
+    rt.udp("10.10.71.50", BAS, 47808, confirmed(12))
+    for sid in (1001050, 1001051, 1001052):
+        must_not(sid, "10.10.71.50", "a ReadProperty sent straight to an IP device")
     # Control: a ReadProperty (service 12) routed to a device behind a router. The
     # destination network and the device's MAC address sit where the rules look for the
     # APDU, so a MAC of 15, 17 or 20 must not read as a command. It comes from the second

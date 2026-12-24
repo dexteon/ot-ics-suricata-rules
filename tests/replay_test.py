@@ -135,6 +135,9 @@ def build(sids: dict[str, int]):
     expected.add(1001100)
     syn(OUTSIDE, "10.10.40.32", 23)
     expected.add(1001101)
+    must_not.append((1001101, CLIENT, "Telnet from inside the OT address space"))
+    syn("10.10.21.3", "10.10.40.50", 23)
+    must_not.append((1001100, "10.10.21.3", "Telnet to a device that is not in the group"))
     session(CLIENT, "10.10.40.40", 21, [
         ("s", b"220 ready\r\n"), ("c", b"USER a\r\n"), ("s", b"331 password\r\n"),
         ("c", b"PASS b\r\n"), ("s", b"230 ok\r\n"),
@@ -148,8 +151,17 @@ def build(sids: dict[str, int]):
         ("c", b"RETR config.txt\r\n"), ("s", b"150 go\r\n"), ("s", b"226 done\r\n"),
         ("c", b"QUIT\r\n"), ("s", b"221 bye\r\n")])
     expected.update({1001102, 1001103})
+    session("10.10.21.4", "10.10.40.40", 21, [
+        ("s", b"220 ready\r\n"), ("c", b"USER a\r\n"), ("s", b"331 password\r\n"),
+        ("c", b"PASS b\r\n"), ("s", b"230 ok\r\n"),
+        ("c", b"LIST STOR-RETR\r\n"), ("s", b"150 go\r\n"), ("s", b"226 done\r\n"),
+        ("c", b"QUIT\r\n"), ("s", b"221 bye\r\n")])
+    for sid in (1001102, 1001103):
+        must_not.append((sid, "10.10.21.4", "a directory listing over FTP"))
     syn(OUTSIDE, "10.10.20.50", 3389)
     expected.add(1001105)
+    syn("10.10.21.5", "10.10.20.50", 3389)
+    must_not.append((1001105, "10.10.21.5", "Remote Desktop from inside the OT address space"))
 
     # --- BACnet on the wrong port, and on a right one as the control
     udp(CLIENT, "10.10.50.10", 47819, WHO_IS)
@@ -168,7 +180,8 @@ def build(sids: dict[str, int]):
     # --- Modbus write to a read-only device; a read to the same device is the control
     session(CLIENT, "10.10.40.40", 502, [("c", MODBUS_WRITE), ("s", MODBUS_WRITE_OK)])
     expected.add(1001107)
-    session(CLIENT, "10.10.40.41", 502, [("c", MODBUS_READ), ("s", MODBUS_READ_OK)])
+    session("10.10.21.6", "10.10.40.41", 502, [("c", MODBUS_READ), ("s", MODBUS_READ_OK)])
+    must_not.append((1001107, "10.10.21.6", "a read of a read-only device"))
 
     # --- a port the device class does not serve
     syn(CLIENT, "10.10.40.31", 8080)
@@ -177,13 +190,20 @@ def build(sids: dict[str, int]):
     expected.add(1001109)
     syn(CLIENT, "10.10.40.60", 8443)
     expected.add(1001110)
-    syn(CLIENT, "10.10.40.31", 502)        # control: a port the class does serve
+    # Controls: a port each class does serve, each from a client that has not alerted.
+    for last, sid, device, port in ((7, 1001108, "10.10.40.31", 502), (8, 1001109, "10.10.50.5", 80),
+                                    (9, 1001110, "10.10.40.60", 443)):
+        syn(f"10.10.21.{last}", device, port)
+        must_not.append((sid, f"10.10.21.{last}", "a port the device class serves"))
 
     # --- Niagara Fox
     session(CLIENT, "10.10.50.99", 1911, [("c", FOX_HELLO), ("s", b"fox a 0 -1 fox hello\n{\n};;\n")])
     expected.add(1001111)
     session(CLIENT, "10.10.50.60", 1911, [("c", FOX_HELLO), ("s", b"fox a 0 -1 fox hello\n{\n};;\n")])
     expected.add(1001112)
+    must_not.append((1001111, "10.10.50.60", "a Fox hello to a known station"))
+    session("10.10.21.10", "10.10.50.98", 1911, [("c", b"fox a 2 -1 fox ping\n{\n};;\n")])
+    must_not.append((1001111, "10.10.21.10", "a Fox message that is not a hello"))
 
     # --- devices missing from the inventory
     session(CLIENT, UNKNOWN, 80, [("c", GET), ("s", http_reply(b"Niagara Web Server/4.10.0.154"))])
@@ -198,6 +218,13 @@ def build(sids: dict[str, int]):
     expected.add(sids["http_server:rompager:Allegro-Software-RomPager"])
     udp("10.10.50.5", "10.10.255.255", 47808, I_AM_DISTECH, sport_=47808)
     expected.add(sids["bacnet_vendor:364"])       # a two-byte vendor id
+    must_not.append((1001113, "10.10.50.60", "a banner from an inventoried host"))
+    must_not.append((1001114, "10.10.50.5", "an I-Am from an inventoried host"))
+    must_not.append((1001115, "10.10.40.41", "a Modbus reply from an inventoried host"))
+    session(CLIENT, "10.10.30.78", 80, [("c", GET), ("s", http_reply(b"Apache/2.4"))])
+    must_not.append((1001113, "10.10.30.78", "an ordinary web server banner"))
+    udp("10.10.30.79", "10.10.50.5", 47808, READ_PROPERTY_ACK, sport_=47808)
+    must_not.append((1001114, "10.10.30.79", "a BACnet frame that is not an I-Am"))
 
     # --- cellular and remote access routers
     synack(UNKNOWN_ROUTER, 9191, CLIENT)
@@ -208,6 +235,12 @@ def build(sids: dict[str, int]):
     session(CLIENT, UNKNOWN_ROUTER, 8080, [("c", GET), ("s", http_reply(
         b"lighttpd", b"<html><title>Sierra Wireless AirLink ACEmanager</title></html>"))])
     expected.add(1001118)
+    synack("10.10.30.80", 8443, CLIENT)
+    must_not.append((1001116, "10.10.30.80", "an answer from another web port"))
+    session(CLIENT, "10.10.30.81", 80, [("c", GET), ("s", http_reply(
+        b"lighttpd", b"<html><title>Sierra Wireless reseller, MOXA switches</title></html>"))])
+    for sid in (1001117, 1001118):
+        must_not.append((sid, "10.10.30.81", "a page that names the vendor but not the product"))
 
     # A vendor id rule must not fire on a different vendor's I-Am.
     forbidden.add(sids["bacnet_vendor:5"])
