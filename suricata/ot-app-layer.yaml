@@ -1,9 +1,9 @@
 # App-layer settings these rules need. Merge into suricata.yaml, or pass each one as a
 # --set argument on the command line (that is what scripts/render_rules.py --test does).
 #
-# Stock suricata.yaml ships modbus and dnp3 as `enabled: no`. With them off, the seven
+# Stock suricata.yaml ships modbus and dnp3 as `enabled: no`. With them off, the ten
 # rules that use a `modbus:` or `dnp3_func:` keyword refuse to load: on 8.0.7, `suricata -T`
-# reported 26 loaded, 7 failed, exit 1, and named each one. Loud, and easy to fix.
+# reported 28 loaded, 10 failed, exit 1, and named each one. Loud, and easy to fix.
 #
 # The quiet failure is `detection-ports`. Point it at the wrong port and every rule loads,
 # the parser never builds a transaction for that traffic, and nothing ever fires.

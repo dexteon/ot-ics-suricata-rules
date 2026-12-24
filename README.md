@@ -3,10 +3,9 @@
 38 Suricata rules for industrial networks: Modbus/TCP, DNP3, BACnet/IP, SNMP, Kerberos, FTP
 and the web logins on HMI and BMS front ends. Sids 1001000 to 1001999. Written against a
 simulated plant that attacked itself on a schedule, so the thresholds come from measured
-traffic rather than guesswork. Sixteen of the 38 carry a revision above 1. Seven fixed a
-false positive or a miss found on a live sensor, four fixed one found by replaying crafted
-packets, three replaced an exact `dsize` match that missed pipelined Modbus messages, and
-two reworded a message; the comment above those rules says what happened.
+traffic rather than guesswork. Seventeen of the 38 carry a revision above 1: false positives
+and misses found on a live sensor or by replaying crafted packets, and a few reworded
+messages. The comments in the template say what changed and why.
 
 Verified with `suricata -T` on 8.0.7: 38 rules loaded, 0 failed. Then replayed:
 `tests/replay_attacks_test.py` sends crafted traffic for every rule, and all 38 fire while
@@ -93,7 +92,7 @@ per run, which is what any competent tool does. Those sid numbers are left free,
 
 ## Use it
 
-`rules/ot-attacks.rules.in` is a template. Eleven of the rules are scoped to the hosts that
+`rules/ot-attacks.rules.in` is a template. Fourteen of the rules are scoped to the hosts that
 legitimately speak each protocol, so they need your asset inventory before they mean
 anything.
 
@@ -116,8 +115,8 @@ your own copy of `rules/threshold.config.example`, and reload.
 the rule alerts on all traffic. The renderer refuses to run on an empty group.
 
 **Enable the Modbus and DNP3 parsers.** Stock `suricata.yaml` ships both as `enabled: no`.
-With them off, the seven rules that use a `modbus:` or `dnp3_func:` keyword do not load at
-all: measured on 8.0.7, `suricata -T` reported 26 loaded, 7 failed and exited 1, naming each
+With them off, the ten rules that use a `modbus:` or `dnp3_func:` keyword do not load at
+all: measured on 8.0.7, `suricata -T` reported 28 loaded, 10 failed and exited 1, naming each
 rule. That failure is loud, so it is easy to fix. The quiet version of the same mistake is
 `detection-ports`: if your Modbus runs on a port other than 502, or DNP3 other than 20000,
 every rule loads fine, the parser never builds a transaction for that traffic, and nothing
@@ -157,7 +156,9 @@ alerted as a write, a communication lockout or a restart.
 
 **Who-Is comes in more than one shape.** Sid 1001006 rev 1 matched a Who-Is sent to the
 local network and missed the global broadcast, which is the form most tools send. Rev 2
-matches both.
+matched both. Rev 3 also sees either one sent to 255.255.255.255, which is in no `HOME_NET`,
+and no longer mistakes a read routed to network 4104 (0x1008) for a Who-Is. A Who-Is that
+carries a source network, which a BACnet router adds, is still not matched.
 
 **What no rule here looks at.** Each of these is a command a rule on the same protocol does
 not cover:
@@ -165,8 +166,8 @@ not cover:
 | Protocol | Covered | Not covered |
 |---|---|---|
 | BACnet/IP | WriteProperty (15), DeviceCommunicationControl (17), ReinitializeDevice (20), sent to an IP device | WritePropertyMultiple (16), and any command routed to a device behind a BACnet router |
-| DNP3 | Select, operate, direct operate and direct operate without acknowledgement (3, 4, 5, 6) from a host that is not a known master, cold and warm restart (13, 14), disable unsolicited (21) | The same functions from a known master that has been compromised |
-| Modbus | Any write from an unknown writer, a read of 100 or more input registers (function 4) | A large read of holding registers (function 3) |
+| DNP3 over TCP | Select, operate, direct operate and direct operate without acknowledgement (3, 4, 5, 6) from a host that is not a known master, cold and warm restart (13, 14), disable unsolicited (21) | The same functions from a known master that has been compromised, and DNP3 over UDP, which the Suricata parser does not read |
+| Modbus | A write with function 5, 6, 15, 16, 22 or 23 from an unknown writer, a read of 100 or more input registers (function 4) | Write file record (function 21), which `modbus: access write` does not count as a write, and a large read of holding registers (function 3) |
 | FTP to a device | STOR and RETR | STOU and APPE |
 
 **What has and has not been tested.** Every rule in both templates loads on Suricata 8.0.7
