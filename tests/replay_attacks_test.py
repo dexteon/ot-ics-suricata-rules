@@ -326,6 +326,20 @@ def build():
     for mac, sid, peer in ((15, 1001050, "10.10.70.31"), (17, 1001051, "10.10.70.32"), (20, 1001052, "10.10.70.33")):
         rt.udp(BAC_CLIENT2, peer, 47808, confirmed(12, npdu=bytes([0x01, 0x24, 0x00, 0x01, 0x01, mac, 0xFF])))
         must_not(sid, peer, f"a routed ReadProperty to MAC {mac}")
+    # A segmented request carries a sequence number and a window size ahead of the service
+    # choice. Segment 15, 17 or 20 of a WritePropertyMultiple (service 16) is not a command
+    # these rules cover, and a command sent with the segmented bit set still is one. Every
+    # exchange has its own source, because 1001050 alerts once a minute per source.
+    def segmented(service: int, sequence: int) -> bytes:
+        apdu = bytes([0x08, 0x05, 0x01, sequence, 0x04, service]) + bytes.fromhex("0c0200000119553e44000000003f")
+        return b"\x81\x0a" + (6 + len(apdu)).to_bytes(2, "big") + b"\x01\x04" + apdu
+
+    for service, sid in ((15, 1001050), (17, 1001051), (20, 1001052)):
+        innocent, attacker = f"10.10.71.{service}", f"10.10.72.{service}"
+        rt.udp(innocent, BAS, 47808, segmented(16, service))
+        must_not(sid, innocent, f"segment {service} of a WritePropertyMultiple")
+        rt.udp(attacker, BAS, 47808, segmented(service, 0))
+        must_fire(sid, attacker, f"service {service} sent as a segmented request")
 
     # ------------------------------------------------------------ recon tool fingerprints
     rt.session(ROGUE, TARGET, 80, [

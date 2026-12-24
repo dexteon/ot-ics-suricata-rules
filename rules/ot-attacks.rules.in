@@ -165,9 +165,15 @@ alert dnp3 !{{DNP3_MASTERS}} any -> $HOME_NET 20000 (msg:"OT command: DNP3 direc
 # What that leaves out: a command routed to a device behind a BACnet router, which is how
 # most serial-trunk field controllers are reached. These three see commands addressed to an
 # IP device only.
-alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet WriteProperty"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; byte_test:1,<,16,6; byte_test:1,=,15,9; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001050; rev:2; metadata:mitre T0836;)
-alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet DeviceCommunicationControl"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; byte_test:1,<,16,6; byte_test:1,=,17,9; classtype:attempted-dos; priority:1; sid:1001051; rev:2; metadata:mitre T0814;)
-alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet ReinitializeDevice"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; byte_test:1,<,16,6; byte_test:1,=,20,9; classtype:attempted-dos; priority:1; sid:1001052; rev:2; metadata:mitre T0816;)
+#
+# Rev 3 finds the service choice in a segmented request as well. When bit 0x08 of the first
+# APDU byte is set, a sequence number and a window size sit between the invoke id and the
+# service choice, which moves it from byte 9 to byte 11. Rev 2 read byte 9 regardless: the
+# 16th, 18th and 21st segments of any long request alerted as a write, a communication
+# lockout and a restart, and a real command sent with the bit set passed unseen.
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet WriteProperty"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; pcre:"/^.{6}(?:[\x00-\x07]..|[\x08-\x0f].{4})\x0f/s"; threshold:type limit, track by_src, count 1, seconds 60; classtype:policy-violation; priority:1; sid:1001050; rev:3; metadata:mitre T0836;)
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet DeviceCommunicationControl"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; pcre:"/^.{6}(?:[\x00-\x07]..|[\x08-\x0f].{4})\x11/s"; classtype:attempted-dos; priority:1; sid:1001051; rev:3; metadata:mitre T0814;)
+alert udp any any -> $HOME_NET 47808 (msg:"OT command: BACnet ReinitializeDevice"; content:"|81|"; depth:1; content:"|01|"; offset:4; depth:1; byte_test:1,!&,0xA8,5; pcre:"/^.{6}(?:[\x00-\x07]..|[\x08-\x0f].{4})\x14/s"; classtype:attempted-dos; priority:1; sid:1001052; rev:3; metadata:mitre T0816;)
 
 # ---------------------------------------------------------------- recon tool fingerprints
 # Written from a real scanner's own traffic. Tool signatures are easy to evade and are the
