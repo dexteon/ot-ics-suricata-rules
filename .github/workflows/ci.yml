@@ -22,7 +22,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
   replay:
-    # The rules need Suricata 8.0 or later (sid 1001070 uses ftp.reply). The Ubuntu archive
+    # The rules need Suricata 8.0 or later (sid 1001070 uses ftp.completion_code). The Ubuntu archive
     # package is 7.0, which cannot load them, so this job installs the OISF stable PPA build.
     runs-on: ubuntu-latest
     steps:

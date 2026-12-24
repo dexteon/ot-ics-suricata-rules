@@ -12,8 +12,8 @@ Verified with `suricata -T` on 8.0.7: 38 rules loaded, 0 failed. Then replayed:
 `tests/replay_attacks_test.py` sends crafted traffic for every rule, and all 38 fire while
 the control traffic stays silent.
 
-Needs Suricata 8.0 or later. Sids 1001070, 1001102 and 1001103 use the `ftp.reply` and
-`ftp.command` keywords, which the 7.0 keyword reference does not list. Nothing here has been
+Needs Suricata 8.0 or later. Sids 1001070, 1001102 and 1001103 use the `ftp.completion_code`
+and `ftp.command` keywords, which the 7.0 keyword reference does not list. Nothing here has been
 loaded on a 7.x build.
 
 A second template, `rules/ot-device-anchored.rules.in`, adds 18 rules that need a list of
@@ -41,7 +41,8 @@ engineering stations, and it needs no configuration: that parser is on by defaul
 Modbus and DNP3. SSH, RDP and OPC UA failures are deliberately absent, because their
 credential exchange happens after encryption begins and there is nothing on the wire to
 match; counting sessions, which sid 1001024 does for HTTPS, is all anyone can do there.
-Telnet, S7comm and OPC UA have no Suricata 8 parser at all.
+S7comm and OPC UA have no Suricata 8 parser at all, and Telnet has no keyword that reads a
+login.
 
 **Tool fingerprints.** nmap NSE and service probe strings. Easy to evade and listed last on
 purpose. When a scanner changes its strings the behaviour rules above still catch the same

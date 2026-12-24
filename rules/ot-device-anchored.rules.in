@@ -33,7 +33,7 @@
 
 # ---------------------------------------------------------------- exposed management
 
-# Telnet has no Suricata 8 parser, so the login itself cannot be read and these match the
+# Suricata 8 has no keyword that reads a Telnet login, so these match the
 # connection. On most estates the set is small enough to alert on every new client: a few
 # dozen devices out of thousands. The honest fix is to turn Telnet off, and this rule is the
 # list of who would notice if you did.

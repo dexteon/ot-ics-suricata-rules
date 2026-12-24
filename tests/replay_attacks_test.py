@@ -289,6 +289,16 @@ def build():
                   ("c", b"PASS guess\r\n"), ("s", b"530 Login incorrect.\r\n")]
     rt.session("10.10.70.75", "10.10.70.90", 21, turns)
     expected.add(1001070)
+    # Other servers word the same failure differently; the code is what they share.
+    for last, reply in ((76, b"530 User cannot log in.\r\n"), (77, b"530 Login or password incorrect!\r\n"),
+                        (78, b"530-User cannot log in.\r\n Error details\r\n530 End\r\n")):
+        rt.session(f"10.10.71.{last}", "10.10.70.90", 21, [t if t[1][:3] != b"530" else ("s", reply) for t in turns])
+        must_fire(1001070, f"10.10.71.{last}", f"five FTP failures worded {reply[:24]!r}")
+    rt.session("10.10.71.79", "10.10.70.90", 21, turns[:17])
+    must_not(1001070, "10.10.71.79", "four FTP failures, one short of the count")
+    good = [t if t[1][:3] != b"530" else ("s", b"230 User 530 logged in.\r\n") for t in turns]
+    rt.session("10.10.71.80", "10.10.70.90", 21, good)
+    must_not(1001070, "10.10.71.80", "successful logins whose text contains 530")
 
     # ------------------------------------------------------------ unauthorised commands
     write = modbus(1, 1, bytes.fromhex("060001000a"))

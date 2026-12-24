@@ -126,17 +126,20 @@ alert http $HOME_NET any -> any any (msg:"OT creds: repeated 403 responses to on
 alert krb5 any any -> any any (msg:"OT creds: Kerberos pre-auth failures returned to one host (password spraying)"; krb5_err_code:24; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-user; sid:1001068; rev:2; metadata:mitre T1110;)
 alert krb5 any any -> any any (msg:"OT creds: Kerberos unknown principal, repeated (user enumeration)"; krb5_err_code:6; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001069; rev:1; metadata:mitre T1087;)
 
-# FTP is still common in OT for recipe and firmware transfer and it fails in cleartext. The
-# reply string differs by server, so check what yours send before trusting this content match:
-# vsftpd answers "Login incorrect", others word it differently. Per the ftp.reply
-# documentation the completion code is not part of the buffer, so 530 is not matched here.
-# A transfer script holding a wrong password retries on a timer and will trip this every cycle.
-alert ftp any any -> any any (msg:"OT creds: repeated FTP login failures returned to one host"; ftp.reply; content:"Login incorrect"; nocase; threshold:type threshold, track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1001070; rev:2; metadata:mitre T1110;)
+# FTP is still common in OT for recipe and firmware transfer and it fails in cleartext. Rev 3
+# matches the completion code, 530 (not logged in, RFC 959 section 4.2.2), in place of the
+# reply text "Login incorrect". The text differs by server: rev 2 matched vsftpd and ProFTPD
+# and stayed silent on IIS ("User cannot log in") and FileZilla ("Login or password
+# incorrect"). A server also answers 530 to a command sent before the login, which is a
+# client that should not be there either. A transfer script holding a wrong password retries
+# on a timer and will trip this every cycle.
+alert ftp any any -> any any (msg:"OT creds: repeated FTP login failures returned to one host"; ftp.completion_code; content:"530"; threshold:type threshold, track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1001070; rev:3; metadata:mitre T1110;)
 
 # SSH, RDP and OPC UA failures are deliberately absent. Their credential exchange happens after
 # encryption begins, so there is nothing on the wire to match: session counting, the way sid
-# 1001024 does it for HTTPS, is the only option and it is a weak signal. Telnet, S7comm and
-# OPC UA have no Suricata 8 parser at all. VNC does, as protocol "rfb", but the security result
+# 1001024 does it for HTTPS, is the only option and it is a weak signal. S7comm and OPC UA
+# have no Suricata 8 parser at all. Telnet is recognised as a protocol ("alert telnet"
+# loads) but has no keyword that reads a login. VNC has a parser, as protocol "rfb", but the security result
 # sits at an offset that depends on the RFB version negotiated, so write that one against a
 # capture rather than from the documentation.
 
