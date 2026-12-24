@@ -218,6 +218,11 @@ def build():
         turns += [("c", modbus(tid, 1, b"\x41")), ("s", modbus(tid, 1, b"\xc1\x01"))]
     rt.session(CLIENT_RO, PLC, 502, turns)
     expected.add(1001011)
+    # Control: nine replies, one short of the count. Rev 2 counted a reply once on the packet
+    # and again on the stream, so it alerted here. The client is one no other exchange uses,
+    # because the count is kept per client.
+    rt.session("10.10.70.27", PLC2, 502, turns[:18])
+    must_not(1001011, "10.10.70.27", "nine exception replies, one short of the count")
 
     # ------------------------------------------------------------ credential attacks
     fail = [("c", http_req(b"/login", method=b"POST")), ("s", http_resp(b"401 Unauthorized"))]

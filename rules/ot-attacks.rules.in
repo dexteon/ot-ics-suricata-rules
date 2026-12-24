@@ -63,7 +63,12 @@ alert modbus any any -> $HOME_NET 502 (msg:"OT recon: Modbus read device identif
 # dsize looks at one TCP segment, so a reply that shared a segment with another reply, or a
 # sensor that reassembled the stream, stopped matching. The header test still matches the first
 # reply in the segment.
-alert tcp $HOME_NET 502 -> any any (msg:"OT recon: many Modbus exception replies to one client (function sweep)"; flow:established,to_client; content:"|00 00|"; offset:2; depth:2; byte_test:2,=,3,4; byte_test:1,&,0x80,7; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001011; rev:2; metadata:mitre T0846;)
+#
+# Rev 3 changed the protocol from tcp to tcp-pkt. Suricata inspects a plain tcp content rule
+# twice, once on the packet and once on the reassembled stream, and the threshold counted
+# both: on 8.0.7 five replies were enough to trip a count of 10. tcp-pkt looks at packets
+# only, so ten means ten. It gives up a reply whose header is split across two segments.
+alert tcp-pkt $HOME_NET 502 -> any any (msg:"OT recon: many Modbus exception replies to one client (function sweep)"; flow:established,to_client; content:"|00 00|"; offset:2; depth:2; byte_test:2,=,3,4; byte_test:1,&,0x80,7; threshold:type threshold, track by_dst, count 10, seconds 60; classtype:attempted-recon; sid:1001011; rev:3; metadata:mitre T0846;)
 
 # ---------------------------------------------------------------- credential attacks
 
