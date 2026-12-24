@@ -366,6 +366,8 @@ ideas/splunk-detection-ideas.csv       71 Splunk detection ideas, one per row
 tests/replay_test.py                   replay crafted packets and check which rules fire
 tests/replay_attacks_test.py           the same for the 38 client-allowlist rules
 tests/test_lint_and_sync.py            unit tests for the lint and the sync check (no Suricata needed)
+tests/test_render.py                   unit tests for the renderer (needs PyYAML)
+tests/test_build_lookups.py            unit tests for the lookup generator (needs PyYAML)
 suricata/ot-app-layer.yaml             parser and stream settings the rules depend on
 .github/workflows/ci.yml               lint, unit tests, render, then the replay tests on Suricata 8
 ```
@@ -373,7 +375,7 @@ suricata/ot-app-layer.yaml             parser and stream settings the rules depe
 ## Checks
 
 ```bash
-python scripts/lint_rules.py                              # lint every rules/*.rules.in
+python scripts/lint_rules.py                              # lint the templates and the generated rules
 python -m unittest discover -s tests -p "test_*.py"       # unit tests, no Suricata needed
 python scripts/check_rule_sync.py PATH/TO/OTHER/COPY      # exit 1 when sids or revs differ
 ```

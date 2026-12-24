@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Static checks for the rule templates. Standard library only, no Suricata needed.
 
-    python scripts/lint_rules.py                 # lint every rules/*.rules.in
+    python scripts/lint_rules.py                 # lint every rules/*.rules.in and the
+                                                 # generated lookups/suricata/*.rules
     python scripts/lint_rules.py path/one.in     # lint chosen files
 
 Checks, per rule file:
   * every rule line has sid, rev, msg and classtype
   * no sid is used twice in one file, or across the files given in one run
-  * sid is inside 1001000 to 1001999
+  * sid is inside 1001000 to 1001999, and is not one of the retired sids
+  * no sid in the templates is also used by the generated identification rules
   * no literal IPv4 address outside the three documentation ranges
     (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and the limited broadcast address
     255.255.255.255, which names no host; groups come from {{PLACEHOLDERS}}
@@ -28,6 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 SID_MIN, SID_MAX = 1001000, 1001999
+# Removed on purpose and never reused; the comment in rules/ot-attacks.rules.in says why.
+RETIRED_SIDS = (1001060, 1001061)
 DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
                                               "255.255.255.255/32")]
 REQUIRED = ("sid", "rev", "msg", "classtype")
@@ -99,6 +103,8 @@ def lint_rule_text(text: str, name: str = "<text>") -> list[str]:
         if sid is not None:
             if not SID_MIN <= sid <= SID_MAX:
                 problems.append(f"{where}: sid {sid} outside {SID_MIN} to {SID_MAX}")
+            if sid in RETIRED_SIDS:
+                problems.append(f"{where}: sid {sid} is retired and must stay unused")
             if sid in seen:
                 problems.append(f"{where}: duplicate sid {sid} (first on line {seen[sid]})")
             else:
@@ -158,6 +164,7 @@ def main(argv: list[str]) -> int:
         dash_files = rule_files
     else:
         rule_files = sorted((ROOT / "rules").glob("*.rules.in"))
+        rule_files += sorted((ROOT / "lookups" / "suricata").glob("*.rules"))
         dash_files = repo_files(DASH_GLOBS)
         if not rule_files:
             print("[err] no rules/*.rules.in found", file=sys.stderr)

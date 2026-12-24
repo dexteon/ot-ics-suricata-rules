@@ -58,6 +58,11 @@ class LintTests(unittest.TestCase):
         out = lint.lint_rule_text(rule(2000000, 1))
         self.assertTrue(any("outside" in p for p in out), out)
 
+    def test_retired_sids_stay_unused(self):
+        for sid in (1001060, 1001061):
+            out = lint.lint_rule_text(rule(sid, 1))
+            self.assertTrue(any("retired" in p for p in out), out)
+
     def test_stray_text_is_not_a_rule(self):
         out = lint.lint_rule_text("this is not a rule\n")
         self.assertTrue(any("not a rule line" in p for p in out), out)
@@ -97,6 +102,7 @@ class LintTests(unittest.TestCase):
     def test_repo_rule_files_are_clean(self):
         files = sorted((ROOT / "rules").glob("*.rules.in"))
         self.assertTrue(files)
+        files += sorted((ROOT / "lookups" / "suricata").glob("*.rules"))
         self.assertEqual(lint.lint_files(files, lint.repo_files(lint.DASH_GLOBS)), [])
 
 
